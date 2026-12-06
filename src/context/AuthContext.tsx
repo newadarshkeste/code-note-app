@@ -168,8 +168,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = async () => {
     if (!auth) return;
     try {
+      setUser(null);
       await signOut(auth);
-      // The onAuthStateChanged listener will set user to null.
     } catch (error) {
       console.error("Error signing out:", error);
     }

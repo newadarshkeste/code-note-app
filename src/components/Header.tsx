@@ -2,73 +2,209 @@
 
 import React from 'react';
 import { Button } from './ui/button';
-import { Menu, LogOut } from 'lucide-react';
+import { 
+  PanelLeftClose, 
+  PanelLeft, 
+  LogOut, 
+  Timer, 
+  BrainCircuit, 
+  Sparkles,
+  Flame,
+  CheckCircle2
+} from 'lucide-react';
 import { CodeNoteLogo } from './CodeNoteLogo';
 import { ThemeCustomizer } from './ThemeCustomizer';
 import { ThemeToggle } from './ThemeToggle';
 import { 
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarImage, AvatarFallback } from './ui/avatar';
 import { useAuth } from '@/context/AuthContext';
+import { useUI } from '@/context/UIContext';
+import { useNotes } from '@/context/NotesContext';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Badge } from '@/components/ui/badge';
 
 interface HeaderProps {
-    isSidebarOpen: boolean;
-    toggleSidebar: () => void;
+  isSidebarOpen: boolean;
+  toggleSidebar: () => void;
+  mobileView?: 'topics' | 'notes' | 'editor';
+  setMobileView?: (view: 'topics' | 'notes' | 'editor') => void;
 }
 
 export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
-    const { user, logout } = useAuth();
-    
-    return (
-        <header className="flex-shrink-0 flex items-center justify-between p-2 border-b h-[65px] bg-background gap-2">
-            <div className="flex items-center gap-2">
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={toggleSidebar}
-                    title={isSidebarOpen ? "Hide sidebar" : "Show sidebar"}
-                    className="h-8 w-8"
-                >
-                    <Menu className="h-5 w-5" />
-                </Button>
-                <CodeNoteLogo />
-            </div>
+  const { user, logout } = useAuth();
+  const { showStudyTools, showQuizGenerator } = useUI();
+  const { studyStats, activeTopic, activeNote } = useNotes();
+  const { pomodoro, streak } = studyStats;
 
-            <div className="flex items-center gap-2">
-                <ThemeCustomizer />
-                <ThemeToggle />
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" className="relative h-8 w-8 rounded-full">
-                            <Avatar className="h-8 w-8">
-                                <AvatarImage src={user?.photoURL || ''} alt={user?.displayName || 'User'} />
-                                <AvatarFallback>{user?.displayName?.charAt(0) || 'U'}</AvatarFallback>
-                            </Avatar>
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="w-56" align="end" forceMount>
-                        <DropdownMenuLabel className="font-normal">
-                            <div className="flex flex-col space-y-1">
-                                <p className="text-sm font-medium leading-none">{user?.displayName}</p>
-                                <p className="text-xs leading-none text-muted-foreground">
-                                    {user?.email}
-                                </p>
-                            </div>
-                        </DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={logout}>
-                            <LogOut className="mr-2 h-4 w-4" />
-                            <span>Log out</span>
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
-        </header>
-    );
+  const formatTimer = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  return (
+    <TooltipProvider delayDuration={300}>
+      <header className="flex-shrink-0 flex items-center justify-between px-3 md:px-4 border-b border-border h-14 bg-background/95 backdrop-blur-xs select-none z-30">
+        {/* Left Section: Sidebar Toggle & Brand */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={toggleSidebar}
+                aria-label={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+                className="h-8 w-8 text-muted-foreground hover:text-foreground rounded-md transition-colors"
+              >
+                {isSidebarOpen ? (
+                  <PanelLeftClose className="h-4 w-4" />
+                ) : (
+                  <PanelLeft className="h-4 w-4" />
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="start">
+              <span>{isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}</span>
+            </TooltipContent>
+          </Tooltip>
+
+          <div className="flex items-center gap-2 min-w-0">
+            <CodeNoteLogo />
+          </div>
+
+          {/* Breadcrumb indicator on desktop */}
+          <div className="hidden lg:flex items-center gap-1.5 text-xs text-muted-foreground ml-3 border-l border-border pl-3 truncate">
+            <span className="font-medium text-foreground/80">{activeTopic ? activeTopic.name : 'Workspace'}</span>
+            {activeNote && (
+              <>
+                <span>/</span>
+                <span className="truncate max-w-[200px] text-muted-foreground">{activeNote.title}</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Center / Action Area: Quick Study & Focus Actions */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Integrated Pomodoro Quick Indicator */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={showStudyTools}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-all ${
+                  pomodoro.isActive
+                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 font-semibold animate-pulse'
+                    : 'bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+                }`}
+                aria-label="Study Timer"
+              >
+                <Timer className="h-3.5 w-3.5" />
+                <span>{pomodoro.isActive ? formatTimer(pomodoro.timeLeft) : 'Timer'}</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              <span>{pomodoro.isActive ? `Focus session in progress (${formatTimer(pomodoro.timeLeft)})` : 'Open Pomodoro Focus Timer'}</span>
+            </TooltipContent>
+          </Tooltip>
+
+          {/* Streak Indicator */}
+          {streak.current > 0 && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20">
+                  <Flame className="h-3.5 w-3.5" />
+                  <span>{streak.current}d</span>
+                </div>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                <span>{streak.current}-day streak (Best: {streak.best}d)</span>
+              </TooltipContent>
+            </Tooltip>
+          )}
+
+          {/* AI Quiz Generator trigger */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={showQuizGenerator}
+                className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <BrainCircuit className="h-3.5 w-3.5 text-primary" />
+                <span>Quiz</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              <span>Generate AI Quiz from notes</span>
+            </TooltipContent>
+          </Tooltip>
+        </div>
+
+        {/* Right Section: Theme Controls & User Account Profile */}
+        <div className="flex items-center gap-1.5">
+          <ThemeCustomizer />
+          <ThemeToggle />
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button 
+                variant="ghost" 
+                className="relative h-8 w-8 rounded-full p-0 ml-1 hover:ring-2 hover:ring-primary/20 transition-all"
+                aria-label="User account menu"
+              >
+                <Avatar className="h-7 w-7 border border-border">
+                  <AvatarImage src={user?.photoURL || ''} alt={user?.displayName || 'User'} />
+                  <AvatarFallback className="text-xs font-medium bg-primary/10 text-primary">
+                    {user?.displayName ? user.displayName.charAt(0).toUpperCase() : (user?.email ? user.email.charAt(0).toUpperCase() : 'U')}
+                  </AvatarFallback>
+                </Avatar>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-56 rounded-xl p-1.5 shadow-lg border-border" align="end" forceMount>
+              <DropdownMenuLabel className="font-normal px-2 py-1.5">
+                <div className="flex flex-col space-y-1">
+                  <p className="text-sm font-medium leading-none text-foreground">{user?.displayName || 'CodeNote User'}</p>
+                  <p className="text-xs leading-none text-muted-foreground truncate">
+                    {user?.email}
+                  </p>
+                </div>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator className="my-1" />
+              <DropdownMenuItem 
+                onClick={showStudyTools} 
+                className="cursor-pointer text-xs rounded-lg py-1.5 flex items-center gap-2"
+              >
+                <Timer className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>Study & Focus Tools</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem 
+                onClick={showQuizGenerator} 
+                className="cursor-pointer text-xs rounded-lg py-1.5 flex items-center gap-2"
+              >
+                <BrainCircuit className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>AI Quiz Generator</span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="my-1" />
+              <DropdownMenuItem 
+                onClick={logout} 
+                className="cursor-pointer text-xs rounded-lg py-1.5 text-destructive focus:text-destructive flex items-center gap-2"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sign out</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </header>
+    </TooltipProvider>
+  );
 }

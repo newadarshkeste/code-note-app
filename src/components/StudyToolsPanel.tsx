@@ -1,4 +1,3 @@
-
 'use client';
 
 import React from 'react';
@@ -19,7 +18,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './
 import { TodoList } from './TodoList';
 import { TodoCalendar } from './TodoCalendar';
 
-const TimerProgressButton = React.forwardRef<
+const MobileTimerFloatingButton = React.forwardRef<
     HTMLButtonElement,
     { onClick: () => void }
 >(({ onClick }, ref) => {
@@ -27,7 +26,7 @@ const TimerProgressButton = React.forwardRef<
     const { isActive, timeLeft, duration } = studyStats.pomodoro;
 
     const progress = (isActive && duration > 0) ? (timeLeft / duration) : 1;
-    const radius = 20;
+    const radius = 16;
     const circumference = 2 * Math.PI * radius;
     const strokeDashoffset = circumference * (1 - progress);
 
@@ -36,36 +35,35 @@ const TimerProgressButton = React.forwardRef<
             ref={ref}
             onClick={onClick}
             className={cn(
-                "fixed top-1/2 right-0 -translate-y-1/2 z-50 flex items-center justify-center",
-                "h-12 w-12 rounded-full bg-background shadow-lg border transition-all hover:scale-110",
-                isActive ? "border-transparent" : "border-border"
+                "fixed bottom-4 right-4 z-40 flex items-center justify-center",
+                "h-11 w-11 rounded-full bg-background shadow-lg border transition-all active:scale-95",
+                isActive ? "border-primary ring-2 ring-primary/20" : "border-border text-muted-foreground hover:text-foreground"
             )}
             aria-label="Open study tools"
+            title="Study & Focus Tools"
         >
             <svg
-                width="48"
-                height="48"
-                viewBox="0 0 48 48"
+                width="40"
+                height="40"
+                viewBox="0 0 40 40"
                 className="absolute inset-0"
             >
-                {/* Background Circle */}
                 <circle
-                    cx="24"
-                    cy="24"
+                    cx="20"
+                    cy="20"
                     r={radius}
                     stroke="hsl(var(--border))"
                     strokeWidth="2"
                     fill="transparent"
-                    className="opacity-50"
+                    className="opacity-40"
                 />
-                {/* Progress Circle */}
                 {isActive && (
                      <circle
-                        cx="24"
-                        cy="24"
+                        cx="20"
+                        cy="20"
                         r={radius}
                         stroke="hsl(var(--primary))"
-                        strokeWidth="3"
+                        strokeWidth="2.5"
                         fill="transparent"
                         strokeDasharray={circumference}
                         strokeDashoffset={strokeDashoffset}
@@ -74,12 +72,11 @@ const TimerProgressButton = React.forwardRef<
                     />
                 )}
             </svg>
-            <Timer className="h-5 w-5 z-10" />
+            <Timer className="h-4 w-4 z-10" />
         </button>
     );
 });
-TimerProgressButton.displayName = 'TimerProgressButton';
-
+MobileTimerFloatingButton.displayName = 'MobileTimerFloatingButton';
 
 export function StudyToolsPanel() {
   const { isStudyToolsOpen, setStudyToolsOpen, isQuizGeneratorOpen, setQuizGeneratorOpen } = useUI();
@@ -124,49 +121,20 @@ export function StudyToolsPanel() {
     </div>
   );
 
-  if (isMobile) {
-    return (
-        <>
-            <Sheet open={isStudyToolsOpen} onOpenChange={setStudyToolsOpen}>
-                <SheetContent className="w-full max-w-sm p-0 flex flex-col">
-                    <SheetHeader className="p-4 border-b">
-                        <SheetTitle className="flex items-center gap-2">
-                        <Timer className="h-5 w-5" />
-                        <span>Study Tools</span>
-                        </SheetTitle>
-                    </SheetHeader>
-                    <ScrollArea className="flex-grow">
-                        {panelContent}
-                    </ScrollArea>
-                </SheetContent>
-            </Sheet>
-            
-            <Sheet open={isQuizGeneratorOpen} onOpenChange={setQuizGeneratorOpen}>
-                <SheetContent className="w-full max-w-2xl p-0 flex flex-col">
-                    <SheetHeader className="p-6 pb-2 border-b">
-                        <SheetTitle className="flex items-center gap-3 text-xl">
-                            <BrainCircuit className="h-6 w-6 text-primary" />
-                            AI Quiz Generator
-                        </SheetTitle>
-                    </SheetHeader>
-                    <AiQuizGenerator />
-                </SheetContent>
-            </Sheet>
-        </>
-    );
-  }
-
   return (
     <>
+      {/* On mobile only, provide a floating trigger in case header button is scrolled or hidden */}
+      {isMobile && (
+        <MobileTimerFloatingButton onClick={() => setStudyToolsOpen(true)} />
+      )}
+
+      {/* Main Study Tools Drawer Sheet (controlled via Header or Mobile button) */}
       <Sheet open={isStudyToolsOpen} onOpenChange={setStudyToolsOpen}>
-        <SheetTrigger asChild>
-          <TimerProgressButton onClick={() => setStudyToolsOpen(true)} />
-        </SheetTrigger>
-        <SheetContent className="w-[380px] sm:max-w-none p-0 flex flex-col">
+        <SheetContent className="w-full sm:w-[380px] sm:max-w-none p-0 flex flex-col bg-card border-l border-border">
           <SheetHeader className="p-4 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <Timer className="h-5 w-5" />
-              <span>Study Tools</span>
+            <SheetTitle className="flex items-center gap-2 text-foreground">
+              <Timer className="h-5 w-5 text-primary" />
+              <span>Study & Focus Tools</span>
             </SheetTitle>
           </SheetHeader>
           <ScrollArea className="flex-grow">
@@ -175,10 +143,11 @@ export function StudyToolsPanel() {
         </SheetContent>
       </Sheet>
       
+      {/* AI Quiz Generator Sheet */}
       <Sheet open={isQuizGeneratorOpen} onOpenChange={setQuizGeneratorOpen}>
-          <SheetContent className="w-full max-w-2xl p-0 flex flex-col">
+          <SheetContent className="w-full max-w-2xl p-0 flex flex-col bg-card border-l border-border">
               <SheetHeader className="p-6 pb-2 border-b">
-                <SheetTitle className="flex items-center gap-3 text-xl">
+                <SheetTitle className="flex items-center gap-3 text-xl text-foreground">
                     <BrainCircuit className="h-6 w-6 text-primary" />
                     AI Quiz Generator
                 </SheetTitle>
