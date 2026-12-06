@@ -1,7 +1,6 @@
-
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNotes } from '@/context/NotesContext';
 import { useToast } from '@/hooks/use-toast';
 import { generatePdf } from '@/lib/pdf-export';
@@ -11,10 +10,21 @@ import { useUI } from '@/context/UIContext';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Save, Loader2, Type, Download, Play, Dumbbell, Menu, ChevronDown, ChevronUp, Folder, Sparkles, BrainCircuit, Timer, FileText } from 'lucide-react';
+import { 
+  Save, 
+  Loader2, 
+  Type, 
+  Download, 
+  Play, 
+  Dumbbell, 
+  ChevronDown, 
+  ChevronUp, 
+  Sparkles, 
+  ChevronRight,
+  ArrowLeft
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { CodeEditor } from '@/components/CodeEditor';
-import { Skeleton } from './ui/skeleton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { Label } from './ui/label';
@@ -24,179 +34,110 @@ import { Sheet, SheetTrigger, SheetContent } from './ui/sheet';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
 import { AiAssistantPanel } from './AiAssistantPanel';
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
-import { CodeNoteLogo } from './CodeNoteLogo';
-import { Card, CardHeader, CardTitle, CardDescription } from './ui/card';
 import { RichTextEditor } from '@/components/RichTextEditor';
-
-
-function WelcomeScreen() {
-  const { showStudyTools, showQuizGenerator } = useUI();
-  return (
-    <div className="flex flex-col items-center justify-center h-full p-4 md:p-8 overflow-y-auto">
-        <CodeNoteLogo />
-        <h2 className="text-2xl md:text-3xl font-headline font-semibold text-foreground mt-4">Welcome to Your Study Hub</h2>
-        <p className="mt-2 text-muted-foreground text-center max-w-xl">
-            Organize your notes, test your knowledge, and stay focused. Create a topic on the left to get started.
-        </p>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-10 w-full max-w-4xl">
-            <Card className="bg-card/50 hover:bg-card hover:shadow-lg transition-all cursor-pointer" onClick={() => {
-              // This is a placeholder action, as creating a topic is handled in the sidebar.
-              // We can add a more direct "Create Topic" flow later if needed.
-              document.querySelector<HTMLButtonElement>('.new-topic-button')?.click();
-            }}>
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-3">
-                        <FileText className="h-6 w-6 text-primary"/>
-                        Organize Notes
-                    </CardTitle>
-                    <CardDescription>
-                        Create notes for code snippets or rich text. Organize everything into topics and nested folders for easy access.
-                    </CardDescription>
-                </CardHeader>
-            </Card>
-            <Card className="bg-card/50 hover:bg-card hover:shadow-lg transition-all cursor-pointer" onClick={showStudyTools}>
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-3">
-                        <Timer className="h-6 w-6 text-primary"/>
-                        Stay Focused
-                    </CardTitle>
-                    <CardDescription>
-                        Use the built-in Pomodoro timer and Focus Lock QR code to eliminate distractions on your phone and track your study streaks.
-                    </CardDescription>
-                </CardHeader>
-            </Card>
-             <Card className="bg-card/50 hover:bg-card hover:shadow-lg transition-all cursor-pointer" onClick={showQuizGenerator}>
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-3">
-                        <BrainCircuit className="h-6 w-6 text-primary"/>
-                        AI-Powered Learning
-                    </CardTitle>
-                    <CardDescription>
-                       Generate quizzes from your notes, PDFs, or any topic. Use the AI Assistant to explain, debug, and write code.
-                    </CardDescription>
-                </CardHeader>
-            </Card>
-        </div>
-    </div>
-  );
-}
-
-function FolderScreen() {
-    return (
-        <div className="flex flex-col items-center justify-center h-full text-center p-8">
-            <Folder className="w-24 h-24 text-muted-foreground/50 mb-4" />
-            <h2 className="text-2xl font-headline font-semibold text-foreground">This is a folder</h2>
-            <p className="mt-2 text-muted-foreground">
-                You can drag and drop notes into this folder in the list on the left.
-            </p>
-        </div>
-    );
-}
-
-type ExportType = 'note' | 'topic' | 'all';
-
-function safeClean(code: string): string {
-  if (!code) return "";
-
-  code = code
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
-
-  code = code.replace(/<\/p>/gi, "\n");
-  code = code.replace(/<p[^>]*>/gi, "");
-
-  code = code
-    .replace(/<\/?(div|span|strong|em|h\d|section|article|ul|ol|li|pre|code)[^>]*>/gi, "");
-
-  return code.trim();
-}
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { LibraryExplorer } from './LibraryExplorer';
+import { AllTopicsOverview } from './AllTopicsOverview';
+import { PlaygroundHub } from './playground/PlaygroundHub';
 
 interface NoteDisplayProps {
-  isMobile: boolean;
+  isMobile?: boolean;
 }
 
-export function NoteDisplay({ isMobile }: NoteDisplayProps) {
+export function NoteDisplay({ isMobile = false }: NoteDisplayProps) {
   const {
+    activeTopicId,
+    activeTopic,
+    setActiveTopicId,
     activeNote,
+    setActiveNoteId,
+    saveActiveNote,
     isDirty,
     setIsDirty,
     isSaving,
-    notes,
-    activeTopic,
-    getAllNotes,
     dirtyNoteContent,
     setDirtyNoteContent,
-    saveActiveNote,
+    notes,
+    getAllNotes,
   } = useNotes();
+  const { mainDestination } = useUI();
   const { toast } = useToast();
 
-  const [isExporting, setIsExporting] = useState(false);
-  const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
-  const [exportType, setExportType] = useState<ExportType>('note');
-  const [isPracticeModalOpen, setIsPracticeModalOpen] = useState(false);
-  const [isOutputOpen, setIsOutputOpen] = useState(false);
-
   const [isRunning, setIsRunning] = useState(false);
-  const [output, setOutput] = useState<string | null>(null);
+  const [output, setOutput] = useState('');
+  const [isOutputOpen, setIsOutputOpen] = useState(false);
+  const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
+  const [exportType, setExportType] = useState<'note' | 'topic' | 'all'>('note');
+  const [isExporting, setIsExporting] = useState(false);
+  const [isPracticeModalOpen, setIsPracticeModalOpen] = useState(false);
 
+  // Folder navigation state inside Library Explorer
+  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+
+  // Reset folder exploration when topic changes
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key === 's') {
-        event.preventDefault();
-        if (isDirty) {
-          saveActiveNote();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isDirty, saveActiveNote]);
+    setCurrentFolderId(null);
+  }, [activeTopicId]);
 
   useEffect(() => {
     if (activeNote) {
-      if (activeNote.type !== 'folder') {
-        setDirtyNoteContent({
-          title: activeNote.title,
-          content: activeNote.content,
-          language: activeNote.language || 'plaintext'
-        });
-      } else {
-        setDirtyNoteContent(null);
-      }
+      setDirtyNoteContent({
+        title: activeNote.title,
+        content: activeNote.content,
+        language: activeNote.language,
+      });
       setIsDirty(false);
-      setOutput(null);
+      setOutput('');
       setIsOutputOpen(false);
     } else {
       setDirtyNoteContent(null);
+      setIsDirty(false);
     }
-  }, [activeNote?.id, setDirtyNoteContent, setIsDirty]);
+  }, [activeNote, setDirtyNoteContent, setIsDirty]);
 
+  // Compute folder hierarchy breadcrumbs for active note
+  const noteBreadcrumbTrail = useMemo(() => {
+    if (!activeNote) return [];
+    const trail: any[] = [];
+    let parentId = activeNote.parentId;
+    while (parentId) {
+      const parent = notes.find((n) => n.id === parentId);
+      if (parent) {
+        trail.unshift(parent);
+        parentId = parent.parentId ?? null;
+      } else {
+        break;
+      }
+    }
+    return trail;
+  }, [activeNote, notes]);
 
-  const handleContentChange = (newContent: string | undefined) => {
-    if (newContent !== undefined && dirtyNoteContent) {
-      setDirtyNoteContent(prev => ({ ...prev!, content: newContent! }));
+  const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (dirtyNoteContent) {
+      setDirtyNoteContent({
+        ...dirtyNoteContent,
+        title: e.target.value,
+      });
       if (!isDirty) setIsDirty(true);
     }
   };
 
-  const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleContentChange = (content: string | undefined) => {
     if (dirtyNoteContent) {
-      setDirtyNoteContent(prev => ({ ...prev!, title: e.target.value }));
+      setDirtyNoteContent({
+        ...dirtyNoteContent,
+        content: content ?? '',
+      });
       if (!isDirty) setIsDirty(true);
     }
-  }
+  };
 
-  const handleLanguageChange = (lang: string) => {
+  const handleLanguageChange = (language: string) => {
     if (dirtyNoteContent) {
-      setDirtyNoteContent(prev => ({ ...prev!, language: lang }));
+      setDirtyNoteContent({
+        ...dirtyNoteContent,
+        language,
+      });
       if (!isDirty) setIsDirty(true);
     }
   };
@@ -210,11 +151,10 @@ export function NoteDisplay({ isMobile }: NoteDisplayProps) {
 
     setIsRunning(true);
     setOutput('Executing code...');
-    if(isMobile) setIsOutputOpen(true);
+    setIsOutputOpen(true);
 
     try {
       const languageId = getLanguageId(dirtyNoteContent.language || 'plaintext');
-      
       if (!languageId) {
         setOutput('Execution failed: Language not supported for execution.');
         setIsRunning(false);
@@ -224,29 +164,25 @@ export function NoteDisplay({ isMobile }: NoteDisplayProps) {
       const codeToRun = dirtyNoteContent.content;
       const result = await runCode(languageId, codeToRun);
 
-      // This is the updated, more robust logic.
       if (result.stderr) {
-          setOutput(`Error (${result.status.description}):\n------------------------------------\n${result.stderr}`);
+        setOutput(`Error (${result.status?.description || 'Failed'}):\n${result.stderr}`);
       } else if (result.compile_output) {
-          setOutput(`Compilation Error:\n--------------------\n${result.compile_output}`);
+        setOutput(`Compilation Error:\n${result.compile_output}`);
       } else if (result.stdout) {
-          setOutput(`Output:\n-------\n${result.stdout}`);
+        setOutput(`Output:\n${result.stdout}`);
       } else {
-          setOutput(result.status.description);
+        setOutput(result.status?.description || 'Execution completed.');
       }
-
     } catch (error) {
-      console.error("Code Execution Error:", error);
       let errorMessage = error instanceof Error ? error.message : 'Execution failed, try again.';
-      if (errorMessage.includes("429") && (errorMessage.includes("quota") || errorMessage.includes("Quota"))) {
+      if (errorMessage.includes("429") && errorMessage.includes("quota")) {
         errorMessage = "You have exceeded the daily limit for code execution. Please try again tomorrow.";
       }
-      setOutput(`Execution failed:\n-----------------\n${errorMessage}`);
+      setOutput(`Execution failed:\n${errorMessage}`);
     } finally {
       setIsRunning(false);
     }
   };
-
 
   const handleExport = async () => {
     setIsExporting(true);
@@ -259,7 +195,7 @@ export function NoteDisplay({ isMobile }: NoteDisplayProps) {
         notesToExport.push({ ...activeNote, topicName: activeTopic.name });
         exportFilename = `${activeNote.title}.pdf`;
       } else if (exportType === 'topic' && activeTopic) {
-        notesToExport = notes.map(note => ({ ...note, topicName: activeTopic.name }));
+        notesToExport = notes.map((note) => ({ ...note, topicName: activeTopic.name }));
         exportFilename = `${activeTopic.name}-Notes.pdf`;
       } else if (exportType === 'all') {
         notesToExport = await getAllNotes();
@@ -280,7 +216,6 @@ export function NoteDisplay({ isMobile }: NoteDisplayProps) {
         });
       }
     } catch (error) {
-      console.error("PDF Export Error:", error);
       toast({
         variant: "destructive",
         title: "Export Failed",
@@ -291,114 +226,294 @@ export function NoteDisplay({ isMobile }: NoteDisplayProps) {
     }
   };
 
+  // Step one level back in the hierarchy from active note
+  const handleStepBackFromNote = () => {
+    if (!activeNote || !activeNote.parentId) {
+      setCurrentFolderId(null);
+      setActiveNoteId(null);
+    } else {
+      const parent = notes.find((n) => n.id === activeNote.parentId);
+      if (parent) {
+        if (parent.type === 'folder') {
+          setCurrentFolderId(parent.id);
+          setActiveNoteId(null);
+        } else {
+          setActiveNoteId(parent.id);
+        }
+      } else {
+        setCurrentFolderId(null);
+        setActiveNoteId(null);
+      }
+    }
+  };
 
-  if (!activeNote || !dirtyNoteContent) {
-    const isFolder = activeNote?.type === 'folder';
+  // ----------------------------------------------------
+  // 0. Playground Destination Hub
+  // ----------------------------------------------------
+  if (mainDestination === 'playground') {
+    return <PlaygroundHub />;
+  }
+
+  // ----------------------------------------------------
+  // 1. All Topics Landing View
+  // ----------------------------------------------------
+  if (activeTopicId === null) {
+    return <AllTopicsOverview />;
+  }
+
+  // ----------------------------------------------------
+  // 2. Topic / Folder Library Explorer
+  // ----------------------------------------------------
+  if (!activeNote || !dirtyNoteContent || activeNote.type === 'folder') {
     return (
-      <div className="h-full w-full flex flex-col items-center justify-center bg-background/80">
-        <header className="flex-shrink-0 w-full flex items-center justify-between p-2 border-b h-[65px] bg-background">
-            <div/>
-        </header>
-        <div className="flex-grow w-full">
-            {isFolder ? <FolderScreen /> : <WelcomeScreen />}
-        </div>
-      </div>
+      <LibraryExplorer
+        currentFolderId={activeNote?.type === 'folder' ? activeNote.id : currentFolderId}
+        onNavigateFolder={(fId) => {
+          if (activeNote?.type === 'folder') {
+            setActiveNoteId(fId);
+          } else {
+            setCurrentFolderId(fId);
+          }
+        }}
+        onOpenNote={(noteId) => setActiveNoteId(noteId)}
+      />
     );
   }
 
-  const renderHeader = () => (
-     <header className="flex-shrink-0 flex items-center justify-between p-2 md:p-4 border-b h-[65px] bg-background gap-2">
-        <div className="flex items-center gap-3 flex-grow min-w-0">
-          <Input
-            value={dirtyNoteContent.title}
-            onChange={handleTitleChange}
-            placeholder="Note Title"
-            className="text-base md:text-lg font-headline border-0 shadow-none focus-visible:ring-0 flex-grow !text-xl h-auto p-0 bg-transparent truncate"
-          />
-          {activeNote.type !== 'code' && (
-            <Badge variant="outline" className="flex-shrink-0 hidden sm:flex">
-              <Type className="h-3 w-3 mr-1.5" />
-              Text
-            </Badge>
-          )}
-        </div>
-        <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0 ml-2">
-          {isSaving && <Loader2 className="animate-spin h-4 w-4 text-muted-foreground" />}
-          <Button onClick={handleManualSave} disabled={isSaving || !isDirty} size={isMobile ? 'icon' : 'sm'} variant="ghost">
-            <Save className="h-4 w-4" />
-            <span className="ml-2 hidden md:inline">{isSaving ? 'Saving...' : (isDirty ? 'Unsaved' : 'Saved')}</span>
-          </Button>
-
-          {activeNote.type === 'code' && (
-            <>
-              <Button onClick={() => setIsPracticeModalOpen(true)} size={isMobile ? 'icon' : 'sm'} variant="secondary">
-                <Dumbbell className="h-4 w-4" />
-                <span className="ml-2 hidden md:inline">Practice</span>
-              </Button>
-              {!isMobile && (
-                <Select value={dirtyNoteContent.language || 'plaintext'} onValueChange={handleLanguageChange}>
-                  <SelectTrigger className="w-[120px] h-9 text-sm">
-                    <SelectValue placeholder="Select language" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="javascript">JavaScript</SelectItem>
-                    <SelectItem value="python">Python</SelectItem>
-                    <SelectItem value="java">Java</SelectItem>
-                    <SelectItem value="csharp">C#</SelectItem>
-                    <SelectItem value="cpp">C++</SelectItem>
-                    <SelectItem value="c">C</SelectItem>
-                    <SelectItem value="typescript">TypeScript</SelectItem>
-                    <SelectItem value="php">PHP</SelectItem>
-                    <SelectItem value="ruby">Ruby</SelectItem>
-                    <SelectItem value="go">Go</SelectItem>
-                    <SelectItem value="swift">Swift</SelectItem>
-                    <SelectItem value="kotlin">Kotlin</SelectItem>
-                    <SelectItem value="rust">Rust</SelectItem>
-                    <SelectItem value="sql">SQL</SelectItem>
-                    <SelectItem value="plaintext">Plain Text</SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-              <Button onClick={handleRunCode} disabled={isRunning} size={isMobile ? 'icon' : 'sm'}>
-                {isRunning ? <Loader2 className="animate-spin h-4 w-4" /> : <Play className="h-4 w-4" />}
-                <span className="ml-2 hidden md:inline">{isRunning ? 'Running...' : 'Run'}</span>
-              </Button>
-            </>
-          )}
-
-          <Button onClick={() => setIsExportDialogOpen(true)} disabled={isExporting} size={isMobile ? 'icon' : 'sm'} variant="outline">
-            {isExporting ? <Loader2 className="animate-spin h-4 w-4" /> : <Download className="h-4 w-4" />}
-            <span className="ml-2 hidden md:inline">PDF</span>
-          </Button>
-          
-          <Sheet>
-            <SheetTrigger asChild>
-                <Button size={isMobile ? 'icon' : 'sm'} variant="outline">
-                    <Sparkles className="h-4 w-4" />
-                    <span className="ml-2 hidden md:inline">AI Assistant</span>
-                </Button>
-            </SheetTrigger>
-            <SheetContent className="w-[400px] sm:w-[540px] sm:max-w-none p-0 flex flex-col">
-              <VisuallyHidden>
-                <DialogTitle>AI Assistant</DialogTitle>
-                <DialogDescription>Chat with an AI to help you with your code or text.</DialogDescription>
-              </VisuallyHidden>
-              <AiAssistantPanel />
-            </SheetContent>
-          </Sheet>
-        </div>
-      </header>
-  );
-
+  // ----------------------------------------------------
+  // 3. Active Note Editor Canvas Experience
+  // ----------------------------------------------------
   return (
-    <>
-      <div className="h-full w-full flex flex-col bg-background min-h-0">
-        {renderHeader()}
+    <TooltipProvider delayDuration={300}>
+      <div className="h-full w-full flex flex-col bg-background min-h-0 select-none">
+        {/* Editor Chrome & Toolbar */}
+        <header className="flex-shrink-0 flex items-center justify-between px-3 md:px-5 border-b border-border h-12 bg-background/95 backdrop-blur-xs gap-2">
+          {/* Back Button + All Interactive Breadcrumbs + Title */}
+          <div className="flex items-center gap-2 flex-grow min-w-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleStepBackFromNote}
+              className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground shrink-0 transition-colors"
+              title="Go back one step"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
 
-        <div className="flex-grow relative min-h-0">
+            {/* Clickable breadcrumb path */}
+            <div className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground shrink-0 pr-1 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTopicId(null);
+                  setActiveNoteId(null);
+                }}
+                className="hover:text-primary font-medium transition-colors px-1 py-0.5 rounded hover:bg-muted/60"
+              >
+                All Topics
+              </button>
+
+              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentFolderId(null);
+                  setActiveNoteId(null);
+                }}
+                className="hover:text-primary font-medium transition-colors px-1 py-0.5 rounded hover:bg-muted/60"
+                title={`Back to ${activeTopic?.name}`}
+              >
+                {activeTopic?.name}
+              </button>
+
+              {noteBreadcrumbTrail.map((crumb) => (
+                <React.Fragment key={crumb.id}>
+                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (crumb.type === 'folder') {
+                        setCurrentFolderId(crumb.id);
+                        setActiveNoteId(null);
+                      } else {
+                        setActiveNoteId(crumb.id);
+                      }
+                    }}
+                    className="hover:text-primary transition-colors max-w-[130px] truncate px-1 py-0.5 rounded hover:bg-muted/60"
+                    title={crumb.title}
+                  >
+                    {crumb.title}
+                  </button>
+                </React.Fragment>
+              ))}
+
+              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
+            </div>
+
+            <Input
+              value={dirtyNoteContent.title}
+              onChange={handleTitleChange}
+              placeholder="Untitled note"
+              className="text-sm md:text-base font-medium border-0 shadow-none focus-visible:ring-0 flex-grow h-auto p-0 bg-transparent truncate text-foreground placeholder:text-muted-foreground/60"
+            />
+            {activeNote.type !== 'code' && (
+              <Badge variant="secondary" className="text-[11px] font-normal px-2 py-0.5 rounded-md hidden sm:flex shrink-0">
+                <Type className="h-3 w-3 mr-1 text-muted-foreground" />
+                Text
+              </Badge>
+            )}
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
+            {/* Save Status / Button */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  onClick={handleManualSave}
+                  disabled={isSaving || !isDirty}
+                  size="sm"
+                  variant="ghost"
+                  className={`h-8 px-2.5 text-xs rounded-md ${
+                    isDirty ? 'text-primary font-medium' : 'text-muted-foreground'
+                  }`}
+                >
+                  {isSaving ? (
+                    <Loader2 className="animate-spin h-3.5 w-3.5" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  <span className="ml-1.5 hidden md:inline">
+                    {isSaving ? 'Saving' : isDirty ? 'Save' : 'Saved'}
+                  </span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                <span>{isDirty ? 'Save changes (Ctrl+S)' : 'All changes saved'}</span>
+              </TooltipContent>
+            </Tooltip>
+
+            {/* Code-specific actions */}
+            {activeNote.type === 'code' && (
+              <>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      onClick={() => setIsPracticeModalOpen(true)}
+                      size="sm"
+                      variant="secondary"
+                      className="h-8 px-2.5 text-xs rounded-md"
+                    >
+                      <Dumbbell className="h-3.5 w-3.5 text-foreground" />
+                      <span className="ml-1.5 hidden md:inline">Practice</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    <span>Practice code recall from memory</span>
+                  </TooltipContent>
+                </Tooltip>
+
+                {!isMobile && (
+                  <Select
+                    value={dirtyNoteContent.language || 'plaintext'}
+                    onValueChange={handleLanguageChange}
+                  >
+                    <SelectTrigger className="w-[110px] h-8 text-xs rounded-md bg-muted/40 border-border">
+                      <SelectValue placeholder="Language" />
+                    </SelectTrigger>
+                    <SelectContent className="text-xs">
+                      <SelectItem value="javascript">JavaScript</SelectItem>
+                      <SelectItem value="typescript">TypeScript</SelectItem>
+                      <SelectItem value="python">Python</SelectItem>
+                      <SelectItem value="java">Java</SelectItem>
+                      <SelectItem value="csharp">C#</SelectItem>
+                      <SelectItem value="cpp">C++</SelectItem>
+                      <SelectItem value="c">C</SelectItem>
+                      <SelectItem value="go">Go</SelectItem>
+                      <SelectItem value="rust">Rust</SelectItem>
+                      <SelectItem value="sql">SQL</SelectItem>
+                      <SelectItem value="plaintext">Plain Text</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      onClick={handleRunCode}
+                      disabled={isRunning}
+                      size="sm"
+                      className="h-8 px-2.5 text-xs rounded-md bg-primary font-medium shadow-xs"
+                    >
+                      {isRunning ? (
+                        <Loader2 className="animate-spin h-3.5 w-3.5" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                      )}
+                      <span className="ml-1.5 hidden md:inline">
+                        {isRunning ? 'Running' : 'Run'}
+                      </span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    <span>Execute code sandbox</span>
+                  </TooltipContent>
+                </Tooltip>
+              </>
+            )}
+
+            {/* Export PDF */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  onClick={() => setIsExportDialogOpen(true)}
+                  disabled={isExporting}
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-2.5 text-xs rounded-md border-border"
+                >
+                  {isExporting ? (
+                    <Loader2 className="animate-spin h-3.5 w-3.5" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5 text-muted-foreground" />
+                  )}
+                  <span className="ml-1.5 hidden md:inline">PDF</span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                <span>Export note or notebook to PDF</span>
+              </TooltipContent>
+            </Tooltip>
+
+            {/* AI Assistant Sheet */}
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-2.5 text-xs rounded-md border-border"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  <span className="ml-1.5 hidden md:inline">AI Help</span>
+                </Button>
+              </SheetTrigger>
+              <SheetContent className="w-[400px] sm:w-[500px] sm:max-w-none p-0 flex flex-col border-l border-border bg-card">
+                <VisuallyHidden>
+                  <DialogTitle>AI Assistant</DialogTitle>
+                  <DialogDescription>Chat with an AI to help you with your code or text.</DialogDescription>
+                </VisuallyHidden>
+                <AiAssistantPanel />
+              </SheetContent>
+            </Sheet>
+          </div>
+        </header>
+
+        {/* Content Body: Code or Rich Text Editor */}
+        <div className="flex-grow relative min-h-0 select-text">
           {activeNote.type === 'code' ? (
-            <div className='h-full flex flex-col'>
-              <div className='flex-grow min-h-0 md:h-auto md:max-h-full'>
+            <div className="h-full flex flex-col">
+              <div className="flex-grow min-h-0">
                 <CodeEditor
                   key={activeNote.id}
                   value={dirtyNoteContent.content}
@@ -407,28 +522,28 @@ export function NoteDisplay({ isMobile }: NoteDisplayProps) {
                   isMobile={isMobile}
                 />
               </div>
-              
-              {isMobile ? (
-                 <Collapsible open={isOutputOpen} onOpenChange={setIsOutputOpen}>
-                  <CollapsibleTrigger asChild>
-                    <div className="border-t bg-muted/50 p-2 flex justify-between items-center cursor-pointer">
-                      <h3 className="font-semibold text-sm">Output</h3>
-                      <Button variant="ghost" size="icon" className="h-6 w-6">
-                        {isOutputOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
-                      </Button>
+
+              {/* Execution Output Drawer */}
+              <Collapsible open={isOutputOpen} onOpenChange={setIsOutputOpen}>
+                <CollapsibleTrigger asChild>
+                  <div className="border-t border-border bg-muted/40 px-3 py-1.5 flex justify-between items-center cursor-pointer select-none">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                        Terminal Output
+                      </span>
+                      {isRunning && <Loader2 className="h-3 w-3 animate-spin text-primary" />}
                     </div>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <div className="code-output-box flex-shrink-0 h-[20vh]">
-                      <pre><code>{output || '(no output)'}</code></pre>
-                    </div>
-                  </CollapsibleContent>
-                </Collapsible>
-              ) : (
-                <div className="code-output-box flex-shrink-0">
-                  <pre><code>{output || '(no output)'}</code></pre>
-                </div>
-              )}
+                    <Button variant="ghost" size="icon" className="h-5 w-5">
+                      {isOutputOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+                    </Button>
+                  </div>
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <div className="code-output-box flex-shrink-0 h-[22vh] max-h-[220px] overflow-auto p-3 font-mono text-xs bg-muted/80 text-foreground border-t border-border">
+                    <pre className="whitespace-pre-wrap"><code>{output || '(Run your code to see output here)'}</code></pre>
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
             </div>
           ) : (
             <RichTextEditor
@@ -438,50 +553,65 @@ export function NoteDisplay({ isMobile }: NoteDisplayProps) {
             />
           )}
         </div>
+
+        {/* PDF Export Dialog */}
+        <Dialog open={isExportDialogOpen} onOpenChange={setIsExportDialogOpen}>
+          <DialogContent className="sm:max-w-[420px] rounded-xl border-border bg-card">
+            <DialogHeader className="text-left space-y-1">
+              <DialogTitle className="text-base font-semibold tracking-tight">Export to PDF</DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
+                Choose the scope of notes you want to compile and export.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="py-3">
+              <RadioGroup
+                value={exportType}
+                onValueChange={(value: 'note' | 'topic' | 'all') => setExportType(value)}
+                className="space-y-2"
+              >
+                <div className="flex items-center space-x-2 p-2 rounded-lg border border-border/80 hover:bg-muted/40 cursor-pointer">
+                  <RadioGroupItem value="note" id="export-note" />
+                  <Label htmlFor="export-note" className="text-xs font-normal cursor-pointer flex-grow">
+                    Current Note (<span className="font-medium text-foreground">{activeNote.title}</span>)
+                  </Label>
+                </div>
+                <div className="flex items-center space-x-2 p-2 rounded-lg border border-border/80 hover:bg-muted/40 cursor-pointer">
+                  <RadioGroupItem value="topic" id="export-topic" />
+                  <Label htmlFor="export-topic" className="text-xs font-normal cursor-pointer flex-grow">
+                    Active Topic (<span className="font-medium text-foreground">{activeTopic?.name}</span>)
+                  </Label>
+                </div>
+                <div className="flex items-center space-x-2 p-2 rounded-lg border border-border/80 hover:bg-muted/40 cursor-pointer">
+                  <RadioGroupItem value="all" id="export-all" />
+                  <Label htmlFor="export-all" className="text-xs font-normal cursor-pointer flex-grow">
+                    Entire Notebook (All Topics & Notes)
+                  </Label>
+                </div>
+              </RadioGroup>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => setIsExportDialogOpen(false)} className="rounded-lg text-xs">
+                Cancel
+              </Button>
+              <Button size="sm" onClick={handleExport} disabled={isExporting} className="rounded-lg text-xs font-medium">
+                {isExporting ? <Loader2 className="animate-spin h-3.5 w-3.5 mr-1.5" /> : null}
+                Export PDF
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Practice Mode Modal */}
+        {activeNote && activeNote.type === 'code' && (
+          <PracticeModeModal
+            isOpen={isPracticeModalOpen}
+            onClose={() => setIsPracticeModalOpen(false)}
+            originalCode={activeNote.content}
+            language={activeNote.language || 'plaintext'}
+            noteId={activeNote.id}
+          />
+        )}
       </div>
-      <Dialog open={isExportDialogOpen} onOpenChange={setIsExportDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Export Notes as PDF</DialogTitle>
-            <DialogDescription>
-              Choose what you would like to export. The PDF will be generated in a clean, light-mode format for readability.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <RadioGroup value={exportType} onValueChange={(value: ExportType) => setExportType(value)}>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="note" id="export-note" />
-                <Label htmlFor="export-note" className="font-normal">Export This Note ({activeNote.title})</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="topic" id="export-topic" />
-                <Label htmlFor="export-topic" className="font-normal">Export This Topic ({activeTopic?.name})</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="all" id="export-all" />
-                <Label htmlFor="export-all" className="font-normal">Export Full Notebook (All Topics & Notes)</Label>
-              </div>
-            </RadioGroup>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setIsExportDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleExport} disabled={isExporting}>
-              {isExporting ? <Loader2 className="animate-spin h-4 w-4 mr-2" /> : null}
-              Export
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-      
-      {activeNote && activeNote.type === 'code' && (
-        <PracticeModeModal
-          isOpen={isPracticeModalOpen}
-          onClose={() => setIsPracticeModalOpen(false)}
-          originalCode={activeNote.content}
-          language={activeNote.language || 'plaintext'}
-          noteId={activeNote.id}
-        />
-      )}
-    </>
+    </TooltipProvider>
   );
 }

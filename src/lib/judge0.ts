@@ -1,4 +1,3 @@
-
 'use server';
 
 import { z } from 'zod';
@@ -28,22 +27,27 @@ const SubmissionResultSchema = z.object({
 });
 export type Judge0Result = z.infer<typeof SubmissionResultSchema>;
 
-const API_HOST = 'judge0-ce.p.rapidapi.com';
-const API_KEY = process.env.REACT_APP_JUDGE0_KEY || '';
+const API_HOST = process.env.JUDGE0_API_HOST || 'judge0-ce.p.rapidapi.com';
 
-if (!API_KEY) {
-  console.warn("Judge0 API key not found. Please set REACT_APP_JUDGE0_KEY in your .env file.");
+function getApiKey(): string {
+  return (
+    process.env.JUDGE0_API_KEY ||
+    process.env.NEXT_PUBLIC_JUDGE0_API_KEY ||
+    process.env.REACT_APP_JUDGE0_KEY ||
+    ''
+  );
 }
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function createSubmission(body: SubmissionRequest): Promise<string> {
+  const apiKey = getApiKey();
   const response = await fetch(`https://${API_HOST}/submissions?base64_encoded=true&wait=false`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-RapidAPI-Host': API_HOST,
-      'X-RapidAPI-Key': API_KEY,
+      'X-RapidAPI-Key': apiKey,
     },
     body: JSON.stringify(body),
   });
@@ -58,11 +62,12 @@ async function createSubmission(body: SubmissionRequest): Promise<string> {
 }
 
 async function getResult(token: string): Promise<Judge0Result> {
+    const apiKey = getApiKey();
     const response = await fetch(`https://${API_HOST}/submissions/${token}?base64_encoded=true&fields=*`, {
         method: 'GET',
         headers: {
             'X-RapidAPI-Host': API_HOST,
-            'X-RapidAPI-Key': API_KEY,
+            'X-RapidAPI-Key': apiKey,
         },
     });
 
@@ -95,31 +100,35 @@ async function getResult(token: string): Promise<Judge0Result> {
 
 
 export async function runCode(languageId: number, code: string, input?: string): Promise<Judge0Result> {
-    if (!API_KEY) {
-        throw new Error("Judge0 API key is not configured.");
+    const apiKey = getApiKey();
+    if (!apiKey) {
+        throw new Error("Judge0 API key is not configured. Please set JUDGE0_API_KEY in your .env.local file.");
     }
-    
-    const submissionBody: SubmissionRequest = {
+
+    const encodedCode = Buffer.from(code).toString('base64');
+    const encodedInput = input ? Buffer.from(input).toString('base64') : undefined;
+
+    const token = await createSubmission({
         language_id: languageId,
-        source_code: Buffer.from(code).toString('base64'),
-        stdin: input ? Buffer.from(input).toString('base64') : undefined,
-    };
+        source_code: encodedCode,
+        stdin: encodedInput,
+    });
 
-    const token = await createSubmission(submissionBody);
-
+    let result: Judge0Result;
     let attempts = 0;
-    const maxAttempts = 10; // Wait for a maximum of 10 seconds.
-
+    const maxAttempts = 10;
+    
+    // Poll for the result until the status is not 'In Queue' (1) or 'Processing' (2)
     while (attempts < maxAttempts) {
-        const result = await getResult(token);
-        // Status ID > 2 means processing is finished (e.g., Accepted, Wrong Answer, Compilation Error, etc.)
-        if (result.status.id > 2) { 
+        await wait(1500); // Wait 1.5 seconds between polls
+        result = await getResult(token);
+
+        // Status IDs: 1 = In Queue, 2 = Processing
+        if (result.status.id > 2) {
             return result;
         }
         attempts++;
-        await wait(1000);
     }
 
-    // If the loop finishes, something went wrong, return the last known status.
-    return await getResult(token);
+    throw new Error("Code execution timed out.");
 }

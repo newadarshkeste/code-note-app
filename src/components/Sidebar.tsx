@@ -1,20 +1,16 @@
 'use client';
 
+import React from 'react';
 import { TopicSidebar } from '@/components/TopicSidebar';
-import { NoteList } from '@/components/NoteList';
-import { useNotes } from '@/context/NotesContext';
 
-export function Sidebar() {
-    const { activeTopicId } = useNotes();
+interface SidebarProps {
+  onTopicSelected?: () => void;
+}
 
-    return (
-        <div className="w-[520px] shrink-0 flex border-r">
-            <aside className="w-[260px] shrink-0">
-                <TopicSidebar />
-            </aside>
-            <aside className="w-[260px] shrink-0">
-                <NoteList />
-            </aside>
-        </div>
-    );
+export function Sidebar({ onTopicSelected }: SidebarProps) {
+  return (
+    <aside className="w-[240px] shrink-0 h-full border-r border-border bg-card/40 z-20 overflow-hidden">
+      <TopicSidebar onTopicSelected={onTopicSelected} />
+    </aside>
+  );
 }

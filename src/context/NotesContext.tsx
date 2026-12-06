@@ -379,7 +379,11 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
 
   // Topic listener
   useEffect(() => {
-    if (!isOnline || !topicsRef) return;
+    if (!user || !isOnline || !topicsRef) {
+      setTopics([]);
+      setTopicsLoading(false);
+      return;
+    }
     
     setTopicsLoading(true);
     const q = query(topicsRef, orderBy('name', 'asc'));
@@ -393,15 +397,17 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
       setTopics(fetchedTopics);
       setTopicsLoading(false);
     }, (error) => {
-        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: topicsRef.path, operation: 'list' }));
+        if (user) {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({ path: topicsRef.path, operation: 'list' }));
+        }
         setTopicsLoading(false);
     });
     return () => unsubscribe();
-  }, [topicsRef, isOnline]);
+  }, [user, topicsRef, isOnline]);
 
   // Note listener
   useEffect(() => {
-    if (!activeTopicId) {
+    if (!user || !activeTopicId) {
         setNotes([]);
         setNotesLoading(false);
         return;
@@ -413,7 +419,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
         setNotes(localNotes);
         setNotesLoading(false);
         
-        if (isOnline && notesCollectionRef) {
+        if (user && isOnline && notesCollectionRef) {
             const q = query(notesCollectionRef, orderBy('createdAt', 'desc'));
             const unsubscribe = onSnapshot(q, async (snapshot) => {
                 const fetchedNotes: Note[] = [];
@@ -446,7 +452,9 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
                 setNotes(fetchedNotes);
                 setNotesLoading(false);
             }, (error) => {
-                errorEmitter.emit('permission-error', new FirestorePermissionError({ path: notesCollectionRef.path, operation: 'list' }));
+                if (user) {
+                  errorEmitter.emit('permission-error', new FirestorePermissionError({ path: notesCollectionRef.path, operation: 'list' }));
+                }
                 setNotesLoading(false);
             });
             return () => unsubscribe();
@@ -455,11 +463,15 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     
     loadNotes();
 
-  }, [activeTopicId, notesCollectionRef, isOnline]);
+  }, [user, activeTopicId, notesCollectionRef, isOnline]);
 
   // Todo listener
   useEffect(() => {
-    if (!isOnline || !todosRef) return;
+    if (!user || !isOnline || !todosRef) {
+      setTodos([]);
+      setTodosLoading(false);
+      return;
+    }
     
     setTodosLoading(true);
     const q = query(todosRef, orderBy('createdAt', 'desc'));
@@ -477,37 +489,40 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
         setTodos(fetchedTodos);
         setTodosLoading(false);
     }, (error) => {
-        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: todosRef.path, operation: 'list'}));
+        if (user) {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({ path: todosRef.path, operation: 'list'}));
+        }
         setTodosLoading(false);
     });
-
     return () => unsubscribe();
-  }, [todosRef, isOnline]);
+  }, [user, todosRef, isOnline]);
 
   const addTopic = async (name: string) => {
     if (!user) return;
     
-    const tempId = `local_${Date.now()}`;
+    // Generate actual document reference with ID upfront
+    const newDocRef = topicsRef ? doc(topicsRef) : null;
+    const topicId = newDocRef ? newDocRef.id : `local_${Date.now()}`;
     const newTopic: Topic = { 
-        id: tempId, 
+        id: topicId, 
         name, 
         userId: user.uid,
         createdAt: Timestamp.now()
     };
     
     setTopics(prev => [...prev, newTopic].sort((a,b) => a.name.localeCompare(b.name)));
-    setActiveTopicId(tempId);
+    setActiveTopicId(topicId);
     await setLocalTopic(newTopic);
     
     const { id, ...payload } = newTopic;
     const finalPayload = { ...payload, createdAt: isOnline ? serverTimestamp() : Timestamp.now() };
 
-    if (isOnline && topicsRef) {
-        addDoc(topicsRef, removeUndefined(finalPayload))
-          .catch(() => { errorEmitter.emit('permission-error', new FirestorePermissionError({ path: topicsRef.path, operation: 'create', requestResourceData: finalPayload }));
+    if (isOnline && newDocRef) {
+        setDoc(newDocRef, removeUndefined(finalPayload))
+          .catch(() => { errorEmitter.emit('permission-error', new FirestorePermissionError({ path: newDocRef.path, operation: 'create', requestResourceData: finalPayload }));
         });
     } else {
-        await addSyncTask({ type: 'topic', action: 'add', payload: {id: tempId, ...finalPayload} });
+        await addSyncTask({ type: 'topic', action: 'add', payload: {id: topicId, ...finalPayload} });
     }
   };
 
@@ -564,7 +579,9 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   const addNote = async (note: NoteCreate) => {
     if (!user || !activeTopicId) return;
 
-    const tempId = `local_${Date.now()}`;
+    // Generate actual document reference with ID upfront
+    const newDocRef = notesCollectionRef ? doc(notesCollectionRef) : null;
+    const noteId = newDocRef ? newDocRef.id : `local_${Date.now()}`;
     const content = note.type === 'folder' 
         ? ''
         : note.type === 'code'
@@ -575,7 +592,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     const maxOrder = siblings.reduce((max, n) => Math.max(max, n.order || 0), -1);
 
     const newNoteData: Partial<Note> = {
-        id: tempId,
+        id: noteId,
         topicId: activeTopicId,
         userId: user.uid,
         title: note.title,
@@ -596,19 +613,19 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     setNotes(prev => [...prev, newNote]);
     await setLocalNote(newNote);
     if (newNote.type !== 'folder') {
-        setActiveNoteId(tempId);
+        setActiveNoteId(noteId);
     }
 
     const { id, ...payload } = newNote;
     const finalPayload = { ...payload, createdAt: isOnline ? serverTimestamp() : Timestamp.now(), updatedAt: isOnline ? serverTimestamp() : Timestamp.now() };
 
-    if (isOnline && notesCollectionRef) {
-        addDoc(notesCollectionRef, removeUndefined(finalPayload))
+    if (isOnline && newDocRef) {
+        setDoc(newDocRef, removeUndefined(finalPayload))
             .catch(() => {
-                errorEmitter.emit('permission-error', new FirestorePermissionError({ path: notesCollectionRef.path, operation: 'create', requestResourceData: finalPayload }));
+                errorEmitter.emit('permission-error', new FirestorePermissionError({ path: newDocRef.path, operation: 'create', requestResourceData: finalPayload }));
             });
     } else {
-        await addSyncTask({ type: 'note', action: 'add', payload: {id: tempId, ...finalPayload} });
+        await addSyncTask({ type: 'note', action: 'add', payload: {id: noteId, ...finalPayload} });
     }
   };
   
