@@ -93,8 +93,10 @@ export function StudyToolsPanel() {
                         <span>DSA Tracker &amp; Targets</span>
                     </div>
                 </AccordionTrigger>
-                <AccordionContent className="pt-3">
+                <AccordionContent className="pt-3 space-y-4">
                     <DsaMotivationTracker />
+                    <Separator />
+                    <TodoList />
                 </AccordionContent>
             </AccordionItem>
             <AccordionItem value="pomodoro">

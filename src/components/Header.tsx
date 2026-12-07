@@ -107,11 +107,11 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
                 aria-label="Study Timer"
               >
                 <Timer className="h-3.5 w-3.5" />
-                <span>{pomodoro.isActive ? formatTimer(pomodoro.timeLeft) : 'Timer'}</span>
+                <span>{pomodoro.isActive ? formatTimer(pomodoro.timeLeft) : 'Focus Hub'}</span>
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom">
-              <span>{pomodoro.isActive ? `Focus session in progress (${formatTimer(pomodoro.timeLeft)})` : 'Open Pomodoro Focus Timer'}</span>
+              <span>{pomodoro.isActive ? `Focus session in progress (${formatTimer(pomodoro.timeLeft)})` : 'Open Focus Hub, DSA Tracker & To-Do'}</span>
             </TooltipContent>
           </Tooltip>
 
