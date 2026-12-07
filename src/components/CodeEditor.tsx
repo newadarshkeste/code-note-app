@@ -1,8 +1,8 @@
 
 'use client';
 
-import React, { useEffect } from 'react';
-import Editor, { OnChange, loader } from '@monaco-editor/react';
+import React, { useEffect, useRef } from 'react';
+import Editor, { OnChange, OnMount, loader } from '@monaco-editor/react';
 import type * as monaco from 'monaco-editor';
 import { useTheme } from 'next-themes';
 import { Skeleton } from './ui/skeleton';
@@ -16,10 +16,40 @@ interface CodeEditorProps {
   onChange?: OnChange;
   options?: monaco.editor.IStandaloneEditorConstructionOptions;
   isMobile?: boolean;
+  activeLine?: number;
 }
 
-export function CodeEditor({ language, value, onChange, options, isMobile = false }: CodeEditorProps) {
+export function CodeEditor({ language, value, onChange, options, isMobile = false, activeLine }: CodeEditorProps) {
   const { theme } = useTheme();
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const monacoRef = useRef<typeof monaco | null>(null);
+  const decorationsRef = useRef<string[]>([]);
+
+  const handleMount: OnMount = (editor, monacoInstance) => {
+    editorRef.current = editor;
+    monacoRef.current = monacoInstance;
+  };
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monacoInstance = monacoRef.current;
+    if (!editor || !monacoInstance) return;
+
+    if (activeLine && activeLine > 0) {
+      decorationsRef.current = editor.deltaDecorations(decorationsRef.current, [
+        {
+          range: new monacoInstance.Range(activeLine, 1, activeLine, 1),
+          options: {
+            isWholeLine: true,
+            className: 'bg-primary/20 border-l-2 border-primary',
+          },
+        },
+      ]);
+      editor.revealLineInCenterIfOutsideViewport(activeLine);
+    } else {
+      decorationsRef.current = editor.deltaDecorations(decorationsRef.current, []);
+    }
+  }, [activeLine, value]);
 
   useEffect(() => {
     // This code will only run on the client side.
@@ -62,6 +92,7 @@ export function CodeEditor({ language, value, onChange, options, isMobile = fals
             language={language}
             value={value}
             onChange={onChange}
+            onMount={handleMount}
             theme={finalTheme}
             loading={<Skeleton className="h-full w-full" />}
             options={finalOptions}

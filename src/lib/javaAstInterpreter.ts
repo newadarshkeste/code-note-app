@@ -1163,10 +1163,14 @@ export function executeJavaProgram(program: JavaProgramAST, maxSteps = 4000): Ja
         const condVal = evalExpression(stmt.condition);
         const activeIdxs: number[] = [];
         collectArrayIndices(stmt.condition, activeIdxs);
+        const condCode = formatExprCode(stmt.condition);
+        const condEval = formatExprWithValues(stmt.condition);
 
-        recordEvent(stmt.line, `Evaluated condition (${condVal ? 'TRUE' : 'FALSE'})`, {
-          activeIndices: activeIdxs,
-        });
+        recordEvent(
+          stmt.line,
+          `if (${condCode}) → ${condEval} is ${condVal ? 'TRUE' : 'FALSE'}`,
+          { activeIndices: activeIdxs }
+        );
 
         if (condVal) {
           return executeStatementList(stmt.thenBranch);
@@ -1181,10 +1185,14 @@ export function executeJavaProgram(program: JavaProgramAST, maxSteps = 4000): Ja
           const condVal = evalExpression(stmt.condition);
           const activeIdxs: number[] = [];
           collectArrayIndices(stmt.condition, activeIdxs);
+          const condCode = formatExprCode(stmt.condition);
+          const condEval = formatExprWithValues(stmt.condition);
 
-          recordEvent(stmt.line, `Checked while condition (${condVal ? 'TRUE' : 'FALSE'})`, {
-            activeIndices: activeIdxs,
-          });
+          recordEvent(
+            stmt.line,
+            `while (${condCode}) → ${condEval} is ${condVal ? 'TRUE' : 'FALSE'}`,
+            { activeIndices: activeIdxs }
+          );
 
           if (!condVal) break;
 
@@ -1200,7 +1208,15 @@ export function executeJavaProgram(program: JavaProgramAST, maxSteps = 4000): Ja
         while (true) {
           if (stmt.condition) {
             const condVal = evalExpression(stmt.condition);
-            recordEvent(stmt.line, `Checked for-condition (${condVal ? 'TRUE' : 'FALSE'})`);
+            const activeIdxs: number[] = [];
+            collectArrayIndices(stmt.condition, activeIdxs);
+            const condCode = formatExprCode(stmt.condition);
+            const condEval = formatExprWithValues(stmt.condition);
+            recordEvent(
+              stmt.line,
+              `for (${condCode}) → ${condEval} is ${condVal ? 'TRUE' : 'FALSE'}`,
+              { activeIndices: activeIdxs }
+            );
             if (!condVal) break;
           }
           const sig = executeStatementList(stmt.body);
@@ -1247,6 +1263,62 @@ export function executeJavaProgram(program: JavaProgramAST, maxSteps = 4000): Ja
     } else if (expr.type === 'BINARY') {
       collectArrayIndices(expr.left, outIndices);
       collectArrayIndices(expr.right, outIndices);
+    }
+  }
+
+  function formatExprCode(expr: JavaExprAST): string {
+    switch (expr.type) {
+      case 'LITERAL':
+        return String(expr.value);
+      case 'IDENTIFIER':
+        return expr.name;
+      case 'ARRAY_ACCESS':
+        return `${formatExprCode(expr.arrayExpr)}[${formatExprCode(expr.indexExpr)}]`;
+      case 'FIELD_ACCESS':
+        return `${formatExprCode(expr.objectExpr)}.${expr.fieldName}`;
+      case 'UNARY':
+        return `${expr.op}${formatExprCode(expr.expr)}`;
+      case 'BINARY':
+        return `${formatExprCode(expr.left)} ${expr.op} ${formatExprCode(expr.right)}`;
+      case 'CALL':
+        return `${expr.methodName}(${expr.args.map(formatExprCode).join(', ')})`;
+      default:
+        return '...';
+    }
+  }
+
+  function formatExprWithValues(expr: JavaExprAST): string {
+    switch (expr.type) {
+      case 'LITERAL':
+        return String(expr.value);
+      case 'IDENTIFIER': {
+        try {
+          return String(evalExpression(expr));
+        } catch {
+          return expr.name;
+        }
+      }
+      case 'ARRAY_ACCESS': {
+        try {
+          const val = evalExpression(expr);
+          return String(val);
+        } catch {
+          return formatExprCode(expr);
+        }
+      }
+      case 'FIELD_ACCESS': {
+        try {
+          return String(evalExpression(expr));
+        } catch {
+          return formatExprCode(expr);
+        }
+      }
+      case 'UNARY':
+        return `${expr.op}${formatExprWithValues(expr.expr)}`;
+      case 'BINARY':
+        return `${formatExprWithValues(expr.left)} ${expr.op} ${formatExprWithValues(expr.right)}`;
+      default:
+        return formatExprCode(expr);
     }
   }
 
