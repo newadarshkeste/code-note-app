@@ -41,6 +41,14 @@ Your entire output must be the JSON object matching the specified format.
 `,
 });
 
+const FALLBACK_QUOTES: GenerateQuoteOutput[] = [
+  { quote: 'First, solve the problem. Then, write the code.', author: 'John Johnson' },
+  { quote: 'Simplicity is prerequisite for reliability.', author: 'Edsger W. Dijkstra' },
+  { quote: 'Make it work, make it right, make it fast.', author: 'Kent Beck' },
+  { quote: 'Consistency beats intensity when mastering algorithms.', author: 'CodeNote Daily' },
+  { quote: 'Every expert was once a beginner who refused to quit.', author: 'Helen Hayes' },
+];
+
 const generateQuoteFlow = ai.defineFlow(
   {
     name: 'generateQuoteFlow',
@@ -48,7 +56,16 @@ const generateQuoteFlow = ai.defineFlow(
     outputSchema: GenerateQuoteOutputSchema,
   },
   async (input) => {
-    const { output } = await prompt(input);
-    return output!;
+    const models = ['googleai/gemini-3.8-flash', 'googleai/gemini-2.0-flash'];
+    for (const model of models) {
+      try {
+        const { output } = await prompt(input, { model });
+        if (output) return output;
+      } catch {
+        // Try next model or fallback
+      }
+    }
+    const idx = new Date().getDate() % FALLBACK_QUOTES.length;
+    return FALLBACK_QUOTES[idx];
   }
 );

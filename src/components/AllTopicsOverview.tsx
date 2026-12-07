@@ -111,7 +111,7 @@ export function AllTopicsOverview() {
             <Button
               size="sm"
               onClick={() => setIsNewTopicDialogOpen(true)}
-              className="gap-1.5 h-8.5 px-3 text-xs font-semibold shadow-xs"
+              className="gap-1.5 h-9 px-4 text-xs font-semibold shadow-xs rounded-lg"
             >
               <Plus className="h-4 w-4" />
               <span>New topic</span>

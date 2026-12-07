@@ -42,7 +42,101 @@ import {
   runJavaVisualizer,
   JavaTraceEvent,
   JavaExecutionResult,
+  RecursionTreeNode,
 } from '@/lib/javaAstInterpreter';
+
+function RecursionTreeBranch({
+  node,
+  allNodes,
+}: {
+  node: RecursionTreeNode;
+  allNodes: RecursionTreeNode[];
+}) {
+  const children = allNodes.filter((n) => n.parentId === node.id);
+
+  return (
+    <div className="flex flex-col items-center">
+      {/* Node Card */}
+      <div
+        className={cn(
+          'inline-flex flex-col items-center gap-1 p-1.5 rounded-lg border text-[10px] font-mono transition-all shrink-0',
+          node.status === 'active'
+            ? 'bg-primary/10 border-primary/50 text-primary shadow-2xs'
+            : 'bg-muted/30 border-border/70 text-muted-foreground'
+        )}
+      >
+        <div className="flex items-center justify-between gap-2 w-full px-0.5">
+          <span className="font-semibold truncate max-w-[130px]">{node.label}</span>
+          <span>{node.status === 'active' ? '●' : '✓'}</span>
+        </div>
+        {node.subArray && node.subArray.length > 0 && (
+          <div className="flex items-center gap-0.5">
+            {node.subArray.map((v, idx) => (
+              <span
+                key={idx}
+                className={cn(
+                  'w-5 h-5 rounded flex items-center justify-center text-[10px] font-bold border',
+                  node.status === 'active'
+                    ? 'bg-background border-primary/40 text-foreground'
+                    : 'bg-background/60 border-border/60 text-muted-foreground'
+                )}
+              >
+                {v}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Connector Arrows (/ and \) + Children */}
+      {children.length > 0 && (
+        <>
+          <svg
+            width={children.length === 1 ? 24 : 96}
+            height="22"
+            viewBox={children.length === 1 ? '0 0 24 22' : '0 0 96 22'}
+            className="text-muted-foreground/60 shrink-0"
+          >
+            {children.length === 1 ? (
+              <path
+                d="M12 0 L12 18 M9 15 L12 20 L15 15"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ) : (
+              <>
+                <path
+                  d="M48 0 L18 18 M16 13 L18 19 L23 17"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M48 0 L78 18 M73 17 L78 19 L80 13"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </>
+            )}
+          </svg>
+          <div className="flex items-start justify-center gap-3">
+            {children.map((child) => (
+              <RecursionTreeBranch key={child.id} node={child} allNodes={allNodes} />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 export type BuiltinAlgorithm = 'bubble-sort' | 'linear-search' | 'binary-search';
 export type PlaygroundMode = 'guided' | 'code-visualizer';
@@ -840,7 +934,7 @@ export function ArrayPlayground() {
             )}
 
             {/* Visual Array Stage */}
-            <div className="p-5 sm:p-6 rounded-2xl border border-border/80 bg-card/70 shadow-xs flex flex-col justify-between gap-5 flex-1 min-h-[240px]">
+            <div className="p-5 sm:p-6 rounded-2xl border border-border/80 bg-card/70 shadow-xs flex flex-col justify-between gap-5 shrink-0">
               {/* Array Blocks OR General Call Stack / Program State */}
               {displayArray.length > 0 ? (
                 <div className="flex items-end justify-center gap-2.5 sm:gap-3.5 overflow-x-auto py-2 px-1 flex-1">
@@ -980,6 +1074,30 @@ export function ArrayPlayground() {
                     <span className="truncate">{javaExecution.stdout.join(' | ')}</span>
                   </div>
                 )}
+
+                {/* Recursion Call Tree Cards (visual binary tree with / and \ arrows) */}
+                {mode === 'code-visualizer' &&
+                  currentJavaEvent?.recursionTree &&
+                  currentJavaEvent.recursionTree.length > 0 && (
+                    <div className="pt-2.5 border-t border-border/50 space-y-2">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Recursion Tree (Array Splitting)
+                      </div>
+                      <div className="overflow-x-auto overflow-y-auto max-h-64 p-2 rounded-xl bg-background/40 border border-border/50">
+                        <div className="min-w-max flex justify-center gap-4">
+                          {currentJavaEvent.recursionTree
+                            .filter((n) => n.parentId === null)
+                            .map((rootNode) => (
+                              <RecursionTreeBranch
+                                key={rootNode.id}
+                                node={rootNode}
+                                allNodes={currentJavaEvent.recursionTree!}
+                              />
+                            ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
               </div>
             </div>
 

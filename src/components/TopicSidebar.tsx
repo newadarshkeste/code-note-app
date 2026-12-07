@@ -163,7 +163,7 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
               type="button"
               onClick={() => handleSelectTopic(null)}
               className={cn(
-                "w-full flex items-center justify-between h-8.5 px-2.5 rounded-lg text-xs font-medium transition-all text-left outline-none",
+                "w-full flex items-center justify-between h-9 px-3 rounded-lg text-xs font-medium transition-all text-left outline-none",
                 isAllTopicsOpen
                   ? "bg-primary/10 text-primary font-semibold"
                   : "text-foreground/80 hover:bg-accent/60 hover:text-foreground"
@@ -186,7 +186,7 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
               type="button"
               onClick={() => handleSelectPlayground()}
               className={cn(
-                "w-full flex items-center justify-between h-8.5 px-2.5 rounded-lg text-xs font-medium transition-all text-left outline-none",
+                "w-full flex items-center justify-between h-9 px-3 rounded-lg text-xs font-medium transition-all text-left outline-none",
                 isPlaygroundActive
                   ? "bg-primary/10 text-primary font-semibold"
                   : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
@@ -215,7 +215,7 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
                   )}
                 >
                   <SlidersHorizontal className="h-3 w-3 shrink-0" />
-                  <span className="truncate">Array Visualizer</span>
+                  <span className="truncate">Code Visualizer</span>
                 </button>
                 <button
                   type="button"
@@ -263,7 +263,7 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
                           <button
                             type="button"
                             onClick={() => handleSelectTopic(topic.id)}
-                            className="flex-grow flex items-center gap-2.5 h-8.5 px-2.5 min-w-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-primary rounded-md"
+                            className="flex-grow flex items-center gap-2.5 h-9 px-3 min-w-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-primary rounded-md"
                             title={topic.name}
                           >
                             {isActive ? (
