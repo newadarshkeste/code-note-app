@@ -21,6 +21,15 @@ export interface JavaVariableSnapshot {
   type: string;
 }
 
+export interface RecursionTreeNode {
+  id: string;
+  parentId: string | null;
+  label: string;
+  depth: number;
+  subArray?: number[];
+  status: 'active' | 'returned';
+}
+
 export interface JavaTraceEvent {
   line: number;
   column?: number;
@@ -31,6 +40,7 @@ export interface JavaTraceEvent {
   pointers: { name: string; index: number; color?: string }[];
   variables: Record<string, any>;
   callStack: string[];
+  recursionTree?: RecursionTreeNode[];
   output?: string;
   isTerminal?: boolean;
 }
@@ -234,6 +244,7 @@ export type JavaStatementAST =
   | { type: 'IF'; condition: JavaExprAST; thenBranch: JavaStatementAST[]; elseBranch?: JavaStatementAST[]; line: number }
   | { type: 'WHILE'; condition: JavaExprAST; body: JavaStatementAST[]; line: number }
   | { type: 'FOR'; init?: JavaStatementAST; condition?: JavaExprAST; update?: JavaStatementAST; body: JavaStatementAST[]; line: number }
+  | { type: 'FOR_EACH'; varType: string; varName: string; iterableExpr: JavaExprAST; body: JavaStatementAST[]; line: number }
   | { type: 'METHOD_CALL_STMT'; call: JavaCallExprAST; line: number }
   | { type: 'RETURN'; expr?: JavaExprAST; line: number }
   | { type: 'BREAK'; line: number }
@@ -380,6 +391,11 @@ export function parseJavaProgram(tokens: Token[]): JavaProgramAST {
           pType += '[]';
         }
         const pName = expect('IDENTIFIER', undefined, 'parameter name').value;
+        if (peek().type === 'DELIMITER' && peek().value === '[') {
+          advance();
+          expect('DELIMITER', ']');
+          pType += '[]';
+        }
         params.push({ type: pType, name: pName });
 
         if (peek().type === 'DELIMITER' && peek().value === ',') {
@@ -450,10 +466,27 @@ export function parseJavaProgram(tokens: Token[]): JavaProgramAST {
       return { type: 'WHILE', condition: cond, body, line: t.line };
     }
 
-    // for (init; cond; update) ...
+    // for (init; cond; update) OR for (Type var : iterable)
     if (t.type === 'KEYWORD' && t.value === 'for') {
       advance();
       expect('DELIMITER', '(');
+
+      // Check for enhanced for-each: for (int num : arr)
+      if (
+        peek().type === 'KEYWORD' &&
+        ['int', 'boolean', 'char', 'String'].includes(peek().value) &&
+        tokens[pos + 1]?.type === 'IDENTIFIER' &&
+        tokens[pos + 2]?.type === 'DELIMITER' &&
+        tokens[pos + 2]?.value === ':'
+      ) {
+        const varType = advance().value;
+        const varName = advance().value;
+        advance(); // :
+        const iterableExpr = parseExpression();
+        expect('DELIMITER', ')');
+        const body = parseSingleOrBlock();
+        return { type: 'FOR_EACH', varType, varName, iterableExpr, body, line: t.line };
+      }
 
       let init: JavaStatementAST | undefined;
       if (peek().type !== 'DELIMITER' || peek().value !== ';') {
@@ -535,6 +568,11 @@ export function parseJavaProgram(tokens: Token[]): JavaProgramAST {
         isArray = true;
       }
       const varName = expect('IDENTIFIER', undefined, 'variable declaration').value;
+      if (peek().type === 'DELIMITER' && peek().value === '[') {
+        advance();
+        expect('DELIMITER', ']');
+        isArray = true;
+      }
       let initExpr: JavaExprAST | undefined;
       if (match('OPERATOR', '=')) {
         initExpr = parseExpression();
@@ -957,6 +995,9 @@ export function executeJavaProgram(program: JavaProgramAST, maxSteps = 4000): Ja
   }
 
   const callStack: ScopeFrame[] = [];
+  const recursionNodes: RecursionTreeNode[] = [];
+  const frameNodeIds: string[] = [];
+  let nodeCounter = 0;
 
   // Primary inspected array reference in main
   let primaryArrayRef: number[] | null = null;
@@ -1036,6 +1077,7 @@ export function executeJavaProgram(program: JavaProgramAST, maxSteps = 4000): Ja
       pointers: getActivePointers(),
       variables: getSnapshotVariables(),
       callStack: callStack.map((f) => f.methodName),
+      recursionTree: recursionNodes.length > 0 ? recursionNodes.map((n) => ({ ...n })) : undefined,
       output: options.output,
       isTerminal: options.isTerminal,
     });
@@ -1059,6 +1101,37 @@ export function executeJavaProgram(program: JavaProgramAST, maxSteps = 4000): Ja
 
     callStack.push(frame);
 
+    let currentNodeId: string | null = null;
+    if (method.name !== 'main') {
+      nodeCounter++;
+      currentNodeId = `call_${nodeCounter}`;
+      const parentId = frameNodeIds.length > 0 ? frameNodeIds[frameNodeIds.length - 1] : null;
+      const argSummary = method.params
+        .filter((p) => !Array.isArray(frameVars[p.name]))
+        .map((p) => `${p.name}=${formatVal(frameVars[p.name])}`)
+        .join(', ');
+      let subArray: number[] | undefined;
+      if (
+        primaryArrayRef &&
+        typeof frameVars['low'] === 'number' &&
+        typeof frameVars['high'] === 'number' &&
+        frameVars['low'] >= 0 &&
+        frameVars['high'] < primaryArrayRef.length &&
+        frameVars['low'] <= frameVars['high']
+      ) {
+        subArray = primaryArrayRef.slice(frameVars['low'], frameVars['high'] + 1);
+      }
+      recursionNodes.push({
+        id: currentNodeId,
+        parentId,
+        label: `${method.name}(${argSummary})`,
+        depth: frameNodeIds.length,
+        subArray,
+        status: 'active',
+      });
+      frameNodeIds.push(currentNodeId);
+    }
+
     // Initial enter method event
     recordEvent(method.line, `Entered method ${method.name}(${method.params.map((p) => `${p.name}=${formatVal(frameVars[p.name])}`).join(', ')})`);
 
@@ -1070,6 +1143,11 @@ export function executeJavaProgram(program: JavaProgramAST, maxSteps = 4000): Ja
         returnValue = (frame as any)._retVal;
       }
     } finally {
+      if (currentNodeId) {
+        const node = recursionNodes.find((n) => n.id === currentNodeId);
+        if (node) node.status = 'returned';
+        frameNodeIds.pop();
+      }
       callStack.pop();
     }
 
@@ -1107,9 +1185,14 @@ export function executeJavaProgram(program: JavaProgramAST, maxSteps = 4000): Ja
           primaryArrayRef = val;
         }
 
+        const formulaText =
+          stmt.initExpr && stmt.initExpr.type === 'BINARY'
+            ? ` (${formatExprCode(stmt.initExpr)} = ${formatExprWithValues(stmt.initExpr)})`
+            : '';
+
         recordEvent(
           stmt.line,
-          `Declared ${stmt.varType}${stmt.isArray ? '[]' : ''} ${stmt.name} = ${formatVal(val)};`
+          `Declared ${stmt.varType}${stmt.isArray ? '[]' : ''} ${stmt.name} = ${formatVal(val)}${formulaText}`
         );
         return StepSignal.CONTINUE;
       }
@@ -1224,6 +1307,23 @@ export function executeJavaProgram(program: JavaProgramAST, maxSteps = 4000): Ja
           if (sig === StepSignal.RETURN) return sig;
 
           if (stmt.update) executeStatement(stmt.update);
+        }
+        return StepSignal.CONTINUE;
+      }
+
+      case 'FOR_EACH': {
+        const iterable = evalExpression(stmt.iterableExpr);
+        if (!Array.isArray(iterable)) {
+          throw { line: stmt.line, column: 1, message: 'Enhanced for-each requires an array.' };
+        }
+        for (let idx = 0; idx < iterable.length; idx++) {
+          currentFrame().variables[stmt.varName] = iterable[idx];
+          recordEvent(stmt.line, `for (${stmt.varName} : arr) → ${stmt.varName} = ${iterable[idx]}`, {
+            activeIndices: [idx],
+          });
+          const sig = executeStatementList(stmt.body);
+          if (sig === StepSignal.BREAK) break;
+          if (sig === StepSignal.RETURN) return sig;
         }
         return StepSignal.CONTINUE;
       }
