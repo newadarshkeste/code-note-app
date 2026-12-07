@@ -36,7 +36,7 @@ export function PlaygroundHub() {
   return (
     <div className="h-full w-full flex flex-col bg-background min-h-0 select-none">
       {/* Playground Header Bar */}
-      <header className="flex-shrink-0 flex items-center justify-between px-3 md:px-5 border-b border-border h-12 bg-background/95 backdrop-blur-xs gap-3">
+      <header className="flex-shrink-0 flex flex-wrap items-center justify-between px-4 py-2 border-b border-border min-h-[48px] bg-background/95 backdrop-blur-xs gap-3">
         {/* Navigation Breadcrumb */}
         <div className="flex items-center gap-2 min-w-0">
           <Button
@@ -79,7 +79,7 @@ export function PlaygroundHub() {
             )}
           >
             <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
-            <span>Array Visualizer</span>
+            <span>Code Visualizer</span>
           </button>
 
           <button

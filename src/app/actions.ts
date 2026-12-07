@@ -2,6 +2,7 @@
 'use server';
 
 import { aiAssistant, practiceMode } from '@/ai/flows/ai-assistant-flow';
+import { visualizerAiHelper } from '@/ai/flows/visualizer-ai-flow';
 import { generateQuiz } from '@/ai/flows/quiz-generator-flow';
 import { generateQuote } from '@/ai/flows/quote-flow';
 import { z } from 'zod';
@@ -83,6 +84,27 @@ export async function getDailyQuote(topic: string) {
         const errorMessage = error instanceof z.ZodError 
             ? error.errors.map(e => e.message).join(', ') 
             : 'An unexpected error occurred while generating the quote.';
+        return { success: false, error: errorMessage };
+    }
+}
+
+const visualizerAiInputSchema = z.object({
+    currentCode: z.string(),
+    prompt: z.string().min(1, "Please enter a prompt."),
+});
+
+export async function getVisualizerAiResponse(currentCode: string, prompt: string) {
+    try {
+        const validatedInput = visualizerAiInputSchema.parse({ currentCode, prompt });
+        const result = await visualizerAiHelper(validatedInput);
+        return { success: true, answer: result.answer, javaCode: result.javaCode };
+    } catch (error) {
+        console.error('Error in visualizer AI helper:', error);
+        const errorMessage = error instanceof z.ZodError
+            ? error.errors.map(e => e.message).join(', ')
+            : error instanceof Error
+                ? error.message
+                : 'An unexpected error occurred while contacting the AI helper.';
         return { success: false, error: errorMessage };
     }
 }

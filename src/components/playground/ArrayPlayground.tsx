@@ -1,34 +1,43 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { 
-  Play, 
-  Pause, 
-  RotateCcw, 
-  SkipForward, 
-  SkipBack, 
-  Plus, 
-  Shuffle, 
+import {
+  Play,
+  Pause,
+  RotateCcw,
+  SkipForward,
+  SkipBack,
+  Plus,
+  Shuffle,
   AlertCircle,
-  Code2,
   SlidersHorizontal,
-  Compass,
   ArrowUpDown,
   Search as SearchIcon,
-  HelpCircle,
   FileCode,
   CheckCircle2,
   Terminal,
-  Layers,
   Sparkles,
-  Info
+  BookmarkPlus,
+  X,
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  DialogClose,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { useUI } from '@/context/UIContext';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { CodeEditor } from '@/components/CodeEditor';
+import { VisualizerAiSheet } from './VisualizerAiSheet';
 import {
   runJavaVisualizer,
   JavaTraceEvent,
@@ -157,19 +166,55 @@ public class Main {
 }`;
 
 export function ArrayPlayground() {
-  // Mode Selection: 'guided' or 'code-visualizer'
+  const { visualizerInitialCode, setVisualizerInitialCode } = useUI();
   const [mode, setMode] = useState<PlaygroundMode>('code-visualizer');
 
-  // Guided Mode State (User Editable Inputs)
+  // Guided Mode State
   const [guidedElements, setGuidedElements] = useState<number[]>([45, 12, 89, 34, 7, 23]);
   const [guidedInputVal, setGuidedInputVal] = useState('');
   const [guidedAlgorithm, setGuidedAlgorithm] = useState<BuiltinAlgorithm>('bubble-sort');
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
   const [targetValue, setTargetValue] = useState<number>(34);
 
-  // Code Visualizer State (Real Java Source Code)
+  // Code Visualizer State
   const [javaSource, setJavaSource] = useState<string>(DEFAULT_JAVA_EXAMPLE);
   const [javaExecution, setJavaExecution] = useState<JavaExecutionResult | null>(null);
+  const [isAiHelperOpen, setIsAiHelperOpen] = useState(false);
+  const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
+
+  // Saved User Presets (localStorage)
+  const [savedPresets, setSavedPresets] = useState<{ id: string; name: string; code: string }[]>([]);
+  const [isSavePresetOpen, setIsSavePresetOpen] = useState(false);
+  const [newPresetName, setNewPresetName] = useState('');
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('codenote_visualizer_presets');
+      if (raw) {
+        setSavedPresets(JSON.parse(raw));
+      }
+    } catch {}
+  }, []);
+
+  const handleSavePreset = () => {
+    const name = newPresetName.trim();
+    if (!name) return;
+    const next = [...savedPresets, { id: `preset_${Date.now()}`, name, code: javaSource }];
+    setSavedPresets(next);
+    try {
+      localStorage.setItem('codenote_visualizer_presets', JSON.stringify(next));
+    } catch {}
+    setNewPresetName('');
+    setIsSavePresetOpen(false);
+  };
+
+  const handleDeletePreset = (id: string) => {
+    const next = savedPresets.filter((p) => p.id !== id);
+    setSavedPresets(next);
+    try {
+      localStorage.setItem('codenote_visualizer_presets', JSON.stringify(next));
+    } catch {}
+  };
 
   // Playback Controls State
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
@@ -180,9 +225,6 @@ export function ArrayPlayground() {
   const [guidedSteps, setGuidedSteps] = useState<GuidedSimulationStep[]>([]);
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
 
-  // ---------------------------------------------------------------------------
-  // GENERATE GUIDED TRACE (When in Guided Mode)
-  // ---------------------------------------------------------------------------
   const regenerateGuidedTrace = () => {
     setIsPlaying(false);
     setInfoNotice(null);
@@ -257,7 +299,6 @@ export function ArrayPlayground() {
           codeLine: 5,
         });
       }
-      sorted.push(0);
       trace.push({
         array: [...arr],
         comparingIndices: [],
@@ -356,7 +397,7 @@ export function ArrayPlayground() {
             { name: 'mid', index: mid, color: 'text-amber-500' },
             { name: 'right', index: right, color: 'text-purple-500' },
           ],
-          description: `Midpoint index = (${left} + ${right}) / 2 = ${mid}. Comparing arr[${mid}] (${arr[mid]}) with ${targetValue}.`,
+          description: `Midpoint index = ${mid}. Comparing arr[${mid}] (${arr[mid]}) with ${targetValue}.`,
           codeLine: 3,
         });
 
@@ -382,7 +423,7 @@ export function ArrayPlayground() {
               { name: 'left', index: Math.min(arr.length - 1, mid + 1), color: 'text-blue-500' },
               { name: 'right', index: right, color: 'text-purple-500' },
             ],
-            description: `arr[${mid}] (${arr[mid]}) < ${targetValue}. Searching right partition: left = ${mid + 1}.`,
+            description: `arr[${mid}] (${arr[mid]}) < ${targetValue}. Searching right: left = ${mid + 1}.`,
             codeLine: 5,
           });
           left = mid + 1;
@@ -396,7 +437,7 @@ export function ArrayPlayground() {
               { name: 'left', index: left, color: 'text-blue-500' },
               { name: 'right', index: Math.max(0, mid - 1), color: 'text-purple-500' },
             ],
-            description: `arr[${mid}] (${arr[mid]}) > ${targetValue}. Searching left partition: right = ${mid - 1}.`,
+            description: `arr[${mid}] (${arr[mid]}) > ${targetValue}. Searching left: right = ${mid - 1}.`,
             codeLine: 6,
           });
           right = mid - 1;
@@ -420,9 +461,6 @@ export function ArrayPlayground() {
     setCurrentStepIndex(0);
   };
 
-  // ---------------------------------------------------------------------------
-  // RUN JAVA CODE VISUALIZATION (Real AST Interpreter)
-  // ---------------------------------------------------------------------------
   const executeJavaSource = (sourceToRun: string = javaSource) => {
     setIsPlaying(false);
     const result = runJavaVisualizer(sourceToRun);
@@ -430,7 +468,15 @@ export function ArrayPlayground() {
     setCurrentStepIndex(0);
   };
 
-  // Initial and reactive effects
+  useEffect(() => {
+    if (visualizerInitialCode) {
+      setMode('code-visualizer');
+      setJavaSource(visualizerInitialCode);
+      executeJavaSource(visualizerInitialCode);
+      setVisualizerInitialCode(null);
+    }
+  }, [visualizerInitialCode]);
+
   useEffect(() => {
     if (mode === 'guided') {
       regenerateGuidedTrace();
@@ -439,16 +485,13 @@ export function ArrayPlayground() {
     }
   }, [mode, guidedElements, guidedAlgorithm, sortOrder, targetValue]);
 
-  // When javaSource is edited, invalidate playback and rerun trace
   const handleJavaSourceChange = (newCode?: string) => {
     const val = newCode || '';
     setJavaSource(val);
     executeJavaSource(val);
   };
 
-  // Synchronize array editor in Code Visualizer mode with Java source
   const updateJavaSourceArray = (newArr: number[]) => {
-    // Replace array initializer like `int[] arr = {...};` in the source
     const regex = /(int\[\]\s+arr\s*=\s*)\{[^}]*\}/;
     if (regex.test(javaSource)) {
       const updatedCode = javaSource.replace(regex, `$1{${newArr.join(', ')}}`);
@@ -457,10 +500,12 @@ export function ArrayPlayground() {
     }
   };
 
-  // Playback timer ticker
-  const activeStepsCount = mode === 'guided' 
-    ? guidedSteps.length 
-    : (javaExecution?.success ? javaExecution.events.length : 0);
+  const activeStepsCount =
+    mode === 'guided'
+      ? guidedSteps.length
+      : javaExecution?.success
+      ? javaExecution.events.length
+      : 0;
 
   useEffect(() => {
     let timer: any = null;
@@ -480,16 +525,16 @@ export function ArrayPlayground() {
     };
   }, [isPlaying, activeStepsCount, speedMs]);
 
-  // Current Step Normalization
-  const currentJavaEvent: JavaTraceEvent | undefined = (
+  const currentJavaEvent: JavaTraceEvent | undefined =
     mode === 'code-visualizer' && javaExecution?.success && javaExecution.events.length > 0
-  ) ? javaExecution.events[Math.min(currentStepIndex, javaExecution.events.length - 1)] : undefined;
+      ? javaExecution.events[Math.min(currentStepIndex, javaExecution.events.length - 1)]
+      : undefined;
 
-  const currentGuidedStep: GuidedSimulationStep | undefined = (
+  const currentGuidedStep: GuidedSimulationStep | undefined =
     mode === 'guided' && guidedSteps.length > 0
-  ) ? guidedSteps[Math.min(currentStepIndex, guidedSteps.length - 1)] : undefined;
+      ? guidedSteps[Math.min(currentStepIndex, guidedSteps.length - 1)]
+      : undefined;
 
-  // Active Array State to display
   const displayArray: number[] = useMemo(() => {
     if (mode === 'guided') {
       return currentGuidedStep ? currentGuidedStep.array : guidedElements;
@@ -500,7 +545,6 @@ export function ArrayPlayground() {
     return [];
   }, [mode, currentGuidedStep, guidedElements, currentJavaEvent]);
 
-  // Active Pointers
   const activePointers = useMemo(() => {
     if (mode === 'guided') {
       return currentGuidedStep ? currentGuidedStep.pointers : [];
@@ -508,87 +552,94 @@ export function ArrayPlayground() {
     return currentJavaEvent ? currentJavaEvent.pointers : [];
   }, [mode, currentGuidedStep, currentJavaEvent]);
 
-  // Active highlighted line number
   const activeLineNumber = useMemo(() => {
     if (mode === 'guided') {
       return currentGuidedStep ? currentGuidedStep.codeLine : 1;
     }
-    return currentJavaEvent ? currentJavaEvent.line : (javaExecution?.error ? javaExecution.error.line : 1);
+    return currentJavaEvent
+      ? currentJavaEvent.line
+      : javaExecution?.error
+      ? javaExecution.error.line
+      : 1;
   }, [mode, currentGuidedStep, currentJavaEvent, javaExecution]);
 
-  // Active step description
   const activeDescription = useMemo(() => {
     if (mode === 'guided') {
       return currentGuidedStep?.description || 'Ready to simulate.';
     }
     if (javaExecution?.error) {
-      return `Compilation / Syntax Error: ${javaExecution.error.message}`;
+      return `Error on line ${javaExecution.error.line}: ${javaExecution.error.message}`;
     }
     return currentJavaEvent?.description || 'Ready to visualize Java source execution.';
   }, [mode, currentGuidedStep, javaExecution, currentJavaEvent]);
 
-  // Monaco Editor Options with line highlight decoration
-  const editorOptions = useMemo(() => ({
-    lineNumbers: 'on' as const,
-    fontSize: 13,
-    readOnly: false,
-    minimap: { enabled: false },
-    scrollBeyondLastLine: false,
-    glyphMargin: true,
-  }), []);
+  const activeSourceLineText = useMemo(() => {
+    if (mode !== 'code-visualizer') return '';
+    const lines = javaSource.split('\n');
+    return (lines[activeLineNumber - 1] || '').trim();
+  }, [mode, javaSource, activeLineNumber]);
+
+  const editorOptions = useMemo(
+    () => ({
+      lineNumbers: 'on' as const,
+      fontSize: 13,
+      readOnly: false,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      glyphMargin: false,
+    }),
+    []
+  );
 
   return (
-    <div className="h-full w-full flex flex-col bg-background/50 select-none overflow-y-auto">
+    <div className="h-full w-full flex flex-col bg-background/50 select-none overflow-hidden">
       {/* Top Configuration & Playback Header */}
-      <header className="p-3.5 sm:p-4 border-b border-border/70 bg-card/60 backdrop-blur-xs flex flex-wrap items-center justify-between gap-3">
-        {/* Mode Switcher & Inputs */}
-        <div className="flex items-center flex-wrap gap-2.5">
-          {/* Guided / Java Visualizer Switcher */}
-          <div className="flex items-center bg-muted/60 p-0.5 rounded-lg border border-border/70">
+      <header className="flex-shrink-0 px-4 py-3 border-b border-border/70 bg-card/60 backdrop-blur-xs flex flex-wrap items-center justify-between gap-3">
+        {/* Left: Mode Switcher & Templates */}
+        <div className="flex items-center flex-wrap gap-2">
+          <div className="flex items-center bg-muted/60 p-0.5 rounded-lg border border-border/70 shrink-0">
             <button
               type="button"
               onClick={() => setMode('code-visualizer')}
               className={cn(
-                "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
+                'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap',
                 mode === 'code-visualizer'
-                  ? "bg-background text-foreground shadow-2xs font-semibold"
-                  : "text-muted-foreground hover:text-foreground"
+                  ? 'bg-background text-foreground shadow-2xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
               )}
             >
-              <FileCode className="h-3.5 w-3.5 text-primary" />
-              <span>Java Code Visualizer</span>
+              <FileCode className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>Java Visualizer</span>
             </button>
             <button
               type="button"
               onClick={() => setMode('guided')}
               className={cn(
-                "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
+                'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap',
                 mode === 'guided'
-                  ? "bg-background text-foreground shadow-2xs font-semibold"
-                  : "text-muted-foreground hover:text-foreground"
+                  ? 'bg-background text-foreground shadow-2xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
               )}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
-              <span>Guided Algorithms</span>
+              <SlidersHorizontal className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>Guided</span>
             </button>
           </div>
 
-          {/* Java Visualizer Templates */}
-          {mode === 'code-visualizer' && (
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-[11px] text-muted-foreground">Load Java:</span>
+          {mode === 'code-visualizer' ? (
+            <div className="flex items-center flex-wrap gap-1.5">
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 text-[11px] px-2 rounded-md"
+                className="h-8 text-xs px-2.5 rounded-lg whitespace-nowrap shrink-0"
                 onClick={() => handleJavaSourceChange(DEFAULT_JAVA_EXAMPLE)}
               >
-                Dutch Flag (0,1,2)
+                Dutch Flag
               </Button>
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 text-[11px] px-2 rounded-md"
+                className="h-8 text-xs px-2.5 rounded-lg whitespace-nowrap shrink-0"
                 onClick={() => handleJavaSourceChange(SELECTION_SORT_JAVA)}
               >
                 Selection Sort
@@ -596,19 +647,38 @@ export function ArrayPlayground() {
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 text-[11px] px-2 rounded-md"
+                className="h-8 text-xs px-2.5 rounded-lg whitespace-nowrap shrink-0"
                 onClick={() => handleJavaSourceChange(TWO_SUM_JAVA)}
               >
-                Two Sum (Two Pointers)
+                Two Sum
               </Button>
+              {savedPresets.map((preset) => (
+                <div
+                  key={preset.id}
+                  className="inline-flex items-center rounded-lg border border-primary/30 bg-primary/5 text-xs shrink-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleJavaSourceChange(preset.code)}
+                    className="h-8 px-2.5 text-xs font-medium text-primary hover:bg-primary/10 rounded-l-lg whitespace-nowrap"
+                  >
+                    {preset.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePreset(preset.id)}
+                    className="h-8 px-1.5 text-muted-foreground hover:text-destructive rounded-r-lg"
+                    title="Delete preset"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
             </div>
-          )}
-
-          {/* Guided Mode Inputs */}
-          {mode === 'guided' && (
+          ) : (
             <div className="flex items-center gap-2 flex-wrap">
               <Select value={guidedAlgorithm} onValueChange={(val: BuiltinAlgorithm) => setGuidedAlgorithm(val)}>
-                <SelectTrigger className="w-[170px] h-8.5 text-xs rounded-lg font-medium bg-background border-border">
+                <SelectTrigger className="w-[165px] h-8 text-xs rounded-lg font-medium bg-background border-border">
                   <SelectValue placeholder="Algorithm" />
                 </SelectTrigger>
                 <SelectContent className="text-xs">
@@ -619,30 +689,29 @@ export function ArrayPlayground() {
               </Select>
 
               {guidedAlgorithm === 'bubble-sort' && (
-                <div className="flex items-center gap-1.5 bg-background border border-border rounded-lg px-2 h-8.5 text-xs">
+                <div className="flex items-center gap-1.5 bg-background border border-border rounded-lg px-2.5 h-8 text-xs">
                   <ArrowUpDown className="h-3 w-3 text-muted-foreground" />
-                  <span className="text-[11px] text-muted-foreground">Order:</span>
                   <Select value={sortOrder} onValueChange={(v: SortOrder) => setSortOrder(v)}>
                     <SelectTrigger className="h-6 text-xs border-0 bg-transparent p-0 focus:ring-0 shadow-none font-medium">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="text-xs">
-                      <SelectItem value="asc">Ascending (min → max)</SelectItem>
-                      <SelectItem value="desc">Descending (max → min)</SelectItem>
+                      <SelectItem value="asc">Asc</SelectItem>
+                      <SelectItem value="desc">Desc</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               )}
 
               {(guidedAlgorithm === 'linear-search' || guidedAlgorithm === 'binary-search') && (
-                <div className="flex items-center gap-1.5 bg-background border border-border rounded-lg px-2 h-8.5 text-xs">
+                <div className="flex items-center gap-1.5 bg-background border border-border rounded-lg px-2.5 h-8 text-xs">
                   <SearchIcon className="h-3 w-3 text-muted-foreground" />
                   <span className="text-[11px] text-muted-foreground">Target:</span>
                   <Input
                     type="number"
                     value={targetValue}
                     onChange={(e) => setTargetValue(parseInt(e.target.value, 10) || 0)}
-                    className="w-16 h-6 text-xs bg-transparent border-0 p-0 focus-visible:ring-0 font-medium"
+                    className="w-14 h-6 text-xs bg-transparent border-0 p-0 focus-visible:ring-0 font-medium"
                   />
                 </div>
               )}
@@ -650,433 +719,474 @@ export function ArrayPlayground() {
           )}
         </div>
 
-        {/* Playback Controls */}
-        <div className="flex items-center gap-1.5">
+        {/* Right: AI Helper & Playback Controls */}
+        <div className="flex items-center flex-wrap gap-2">
           <Button
             variant="outline"
-            size="icon"
-            onClick={() => {
-              setIsPlaying(false);
-              setCurrentStepIndex(0);
-            }}
-            className="h-8 w-8 rounded-lg border-border"
-            title="Reset trace to beginning"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </Button>
-
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => {
-              setIsPlaying(false);
-              setCurrentStepIndex((prev) => Math.max(0, prev - 1));
-            }}
-            disabled={currentStepIndex <= 0}
-            className="h-8 w-8 rounded-lg border-border"
-            title="Previous step"
-          >
-            <SkipBack className="h-3.5 w-3.5" />
-          </Button>
-
-          <Button
             size="sm"
-            onClick={() => setIsPlaying((p) => !p)}
-            disabled={activeStepsCount <= 1}
-            className="h-8 px-3 rounded-lg gap-1.5 text-xs font-semibold shadow-xs"
+            onClick={() => setIsAiHelperOpen(true)}
+            className="h-8 px-3 rounded-lg gap-1.5 text-xs font-medium border-primary/30 bg-primary/5 text-primary hover:bg-primary/10 shrink-0"
           >
-            {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 fill-current" />}
-            <span>{isPlaying ? 'Pause' : 'Play'}</span>
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>AI Helper</span>
           </Button>
 
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => {
-              setIsPlaying(false);
-              setCurrentStepIndex((prev) => Math.min(activeStepsCount - 1, prev + 1));
-            }}
-            disabled={currentStepIndex >= activeStepsCount - 1}
-            className="h-8 w-8 rounded-lg border-border"
-            title="Next step"
-          >
-            <SkipForward className="h-3.5 w-3.5" />
-          </Button>
-
-          {/* Speed Selector */}
-          <Select value={speedMs.toString()} onValueChange={(v) => setSpeedMs(parseInt(v, 10))}>
-            <SelectTrigger className="w-20 h-8 text-xs rounded-lg bg-background border-border ml-1">
-              <SelectValue placeholder="Speed" />
-            </SelectTrigger>
-            <SelectContent className="text-xs">
-              <SelectItem value="1400">0.5x</SelectItem>
-              <SelectItem value="700">1.0x</SelectItem>
-              <SelectItem value="350">2.0x</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </header>
-
-      {/* Main Simulation Viewport */}
-      <div className="flex-1 p-4 sm:p-6 max-w-6xl mx-auto w-full space-y-5">
-        {/* Java Diagnostic / Syntax Error Alert */}
-        {mode === 'code-visualizer' && javaExecution && !javaExecution.success && javaExecution.error && (
-          <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-destructive/10 border border-destructive/30 text-xs text-destructive">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-semibold">Java Error (Line {javaExecution.error.line}, Col {javaExecution.error.column}):</span>{' '}
-              <span>{javaExecution.error.message}</span>
-            </div>
-          </div>
-        )}
-
-        {/* Guided Notice Alert */}
-        {infoNotice && (
-          <div className="flex items-center gap-2 p-3 rounded-xl bg-primary/10 border border-primary/20 text-xs text-primary">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{infoNotice}</span>
-          </div>
-        )}
-
-        {/* Array Visualization Canvas */}
-        <div className="p-6 sm:p-8 rounded-2xl border border-border/80 bg-card/70 shadow-xs space-y-6 min-h-[190px] flex flex-col justify-center">
-          <div className="flex items-end justify-center gap-2.5 sm:gap-4 overflow-x-auto py-3 px-2 min-h-[120px]">
-            {displayArray.length > 0 ? (
-              displayArray.map((val, idx) => {
-                const isSwapping = mode === 'guided' 
-                  ? currentGuidedStep?.swappingIndices.includes(idx)
-                  : currentJavaEvent?.swappingIndices.includes(idx);
-
-                const isComparing = mode === 'guided'
-                  ? currentGuidedStep?.comparingIndices.includes(idx)
-                  : currentJavaEvent?.activeIndices.includes(idx);
-
-                const isSorted = mode === 'guided'
-                  ? currentGuidedStep?.sortedIndices.includes(idx)
-                  : false;
-
-                const pointer = activePointers.find((p) => p.index === idx);
-
-                return (
-                  <div key={idx} className="flex flex-col items-center gap-1.5 relative">
-                    {/* Dynamic Pointer Marker */}
-                    <div className="h-6 flex items-center justify-center">
-                      {pointer ? (
-                        <span className={cn("text-[11px] font-bold px-2 py-0.5 rounded-md bg-muted/80 shadow-2xs animate-bounce", pointer.color)}>
-                          {pointer.name} ↓
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {/* Array Value Block */}
-                    <div
-                      className={cn(
-                        "w-12 h-14 sm:w-14 sm:h-16 rounded-xl flex items-center justify-center font-mono font-semibold text-base sm:text-lg border transition-all duration-300",
-                        isSwapping
-                          ? "bg-rose-500/20 border-rose-500 text-rose-500 scale-105 shadow-md"
-                          : isComparing
-                          ? "bg-amber-500/20 border-amber-500 text-amber-500 scale-105 shadow-md"
-                          : isSorted
-                          ? "bg-emerald-500/20 border-emerald-500 text-emerald-500 shadow-xs"
-                          : "bg-background border-border text-foreground hover:border-primary/40"
-                      )}
-                    >
-                      {val}
-                    </div>
-
-                    {/* Index Indicator */}
-                    <span className="text-[11px] font-mono text-muted-foreground/80">
-                      [{idx}]
-                    </span>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="text-xs text-muted-foreground py-6">
-                No array initialized in program or compilation failed.
-              </div>
-            )}
-          </div>
-
-          {/* Visual State Legend */}
-          <div className="flex items-center justify-center gap-4 text-[11px] text-muted-foreground flex-wrap pt-2 border-t border-border/60">
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-              <span>Comparing / Checking</span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
-              <span>Writing / Swapping</span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
-              <span>Active Pointers</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Live Trace & State Inspector */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* Step Description & Progress */}
-          <div className="p-4 rounded-xl border border-border/80 bg-card/60 space-y-3 flex flex-col justify-between">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                <span>Execution Trace</span>
-                <Badge variant="outline" className="text-[10px] font-mono">
-                  Step {activeStepsCount > 0 ? currentStepIndex + 1 : 0} of {activeStepsCount}
-                </Badge>
-              </div>
-              <p className="text-sm text-foreground leading-relaxed pt-1">
-                {activeDescription}
-              </p>
-            </div>
-
-            {/* Progress Bar */}
-            <div className="space-y-1 pt-2">
-              <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-primary transition-all duration-300"
-                  style={{
-                    width: `${activeStepsCount > 1 ? ((currentStepIndex + 1) / activeStepsCount) * 100 : 0}%`,
-                  }}
-                />
-              </div>
-              <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
-                <span>Start</span>
-                <span>{currentStepIndex + 1 >= activeStepsCount ? 'Completed' : 'Running'}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Variable Inspector Panel */}
-          <div className="p-4 rounded-xl border border-border/80 bg-card/60 space-y-2">
-            <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              <span>Variables Inspector</span>
-              <Layers className="h-3.5 w-3.5 text-primary" />
-            </div>
-
-            <div className="space-y-1.5 pt-1 text-xs font-mono max-h-36 overflow-y-auto">
-              {mode === 'code-visualizer' ? (
-                currentJavaEvent && Object.keys(currentJavaEvent.variables).length > 0 ? (
-                  Object.entries(currentJavaEvent.variables).map(([key, val]) => (
-                    <div key={key} className="flex items-center justify-between px-2 py-1 rounded bg-muted/40 border border-border/60">
-                      <span className="text-primary font-semibold">{key}</span>
-                      <span className="text-foreground">{String(val)}</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-muted-foreground text-[11px] py-2">
-                    Variables will appear as method execution progresses.
-                  </div>
-                )
-              ) : (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between px-2 py-1 rounded bg-muted/40 border border-border/60">
-                    <span className="text-primary font-semibold">Algorithm</span>
-                    <span className="text-foreground">{guidedAlgorithm}</span>
-                  </div>
-                  {guidedAlgorithm === 'bubble-sort' && (
-                    <div className="flex items-center justify-between px-2 py-1 rounded bg-muted/40 border border-border/60">
-                      <span className="text-primary font-semibold">Order</span>
-                      <span className="text-foreground">{sortOrder.toUpperCase()}</span>
-                    </div>
-                  )}
-                  {(guidedAlgorithm === 'linear-search' || guidedAlgorithm === 'binary-search') && (
-                    <div className="flex items-center justify-between px-2 py-1 rounded bg-muted/40 border border-border/60">
-                      <span className="text-primary font-semibold">Target</span>
-                      <span className="text-foreground">{targetValue}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Program Output (Console stdout) */}
-          <div className="p-4 rounded-xl border border-border/80 bg-card/60 space-y-2 font-mono text-xs">
-            <div className="flex items-center justify-between text-xs font-sans text-muted-foreground font-semibold uppercase tracking-wider">
-              <span>Standard Output</span>
-              <Terminal className="h-3.5 w-3.5 text-muted-foreground" />
-            </div>
-
-            <div className="bg-background/90 border border-border/80 rounded-lg p-2.5 text-[11px] space-y-1 max-h-36 overflow-y-auto min-h-[70px]">
-              {mode === 'code-visualizer' ? (
-                javaExecution?.stdout && javaExecution.stdout.length > 0 ? (
-                  javaExecution.stdout.map((line, idx) => (
-                    <div key={idx} className="text-emerald-500 font-mono">
-                      &gt; {line}
-                    </div>
-                  ))
-                ) : (
-                  <span className="text-muted-foreground italic">No console output produced yet.</span>
-                )
-              ) : (
-                <div className="text-muted-foreground italic">
-                  Guided simulator tracks algorithmic step events.
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Source Code Viewport & Editor */}
-        <div className="p-4 rounded-xl border border-border/80 bg-card/60 space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            <div className="flex items-center gap-2">
-              <FileCode className="h-4 w-4 text-primary" />
-              <span>{mode === 'code-visualizer' ? 'Java Source Code (Editable)' : 'Pseudocode Reference'}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-[10px] font-mono">
-                Active Line {activeLineNumber}
-              </Badge>
-              {mode === 'code-visualizer' && (
-                <Button
-                  size="sm"
-                  onClick={() => executeJavaSource(javaSource)}
-                  className="h-7 px-2.5 text-xs font-semibold"
-                >
-                  Rerun Code
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {mode === 'code-visualizer' ? (
-            <div className="h-72 rounded-xl overflow-hidden border border-border/80">
-              <CodeEditor
-                language="java"
-                value={javaSource}
-                onChange={handleJavaSourceChange}
-                options={editorOptions}
-              />
-            </div>
-          ) : (
-            <div className="p-3 bg-background/80 rounded-xl border border-border/80 font-mono text-xs space-y-1">
-              {BUILTIN_PSEUDOCODE[guidedAlgorithm].map((line, idx) => {
-                const isLine = idx + 1 === activeLineNumber;
-                return (
-                  <div
-                    key={idx}
-                    className={cn(
-                      "flex items-center px-2 py-0.5 rounded transition-colors",
-                      isLine ? "bg-primary/20 text-primary font-bold border-l-2 border-primary" : "text-muted-foreground"
-                    )}
-                  >
-                    <span className="w-5 text-[10px] text-muted-foreground/50">{idx + 1}</span>
-                    <span className="whitespace-pre">{line}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Array Data Input Controls */}
-        <div className="p-4 rounded-xl border border-border/80 bg-card/60 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Input Array Data (Synchronized with Source)
-            </span>
+          <div className="flex items-center gap-1.5 shrink-0">
             <Button
-              variant="ghost"
-              size="sm"
+              variant="outline"
+              size="icon"
               onClick={() => {
-                const shuffled = [...displayArray].sort(() => Math.random() - 0.5);
-                if (mode === 'code-visualizer') {
-                  updateJavaSourceArray(shuffled);
-                } else {
-                  setGuidedElements(shuffled);
-                }
+                setIsPlaying(false);
+                setCurrentStepIndex(0);
               }}
-              className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+              className="h-8 w-8 rounded-lg border-border"
+              title="Reset"
             >
-              <Shuffle className="h-3.5 w-3.5" />
-              <span>Shuffle</span>
+              <RotateCcw className="h-3.5 w-3.5" />
             </Button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5">
-              <Input
-                type="number"
-                placeholder="Value..."
-                value={guidedInputVal}
-                onChange={(e) => setGuidedInputVal(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    const num = parseInt(guidedInputVal.trim(), 10);
-                    if (!isNaN(num)) {
-                      const next = [...displayArray, num];
-                      if (mode === 'code-visualizer') {
-                        updateJavaSourceArray(next);
-                      } else {
-                        setGuidedElements(next);
-                      }
-                      setGuidedInputVal('');
-                    }
-                  }
-                }}
-                className="w-24 h-8 text-xs bg-background rounded-lg border-border"
-              />
-              <Button
-                size="sm"
-                onClick={() => {
-                  const num = parseInt(guidedInputVal.trim(), 10);
-                  if (!isNaN(num)) {
-                    const next = [...displayArray, num];
-                    if (mode === 'code-visualizer') {
-                      updateJavaSourceArray(next);
-                    } else {
-                      setGuidedElements(next);
-                    }
-                    setGuidedInputVal('');
-                  }
-                }}
-                className="h-8 gap-1 text-xs rounded-lg"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add</span>
-              </Button>
-            </div>
 
             <Button
               variant="outline"
-              size="sm"
+              size="icon"
               onClick={() => {
-                if (displayArray.length > 0) {
-                  const next = displayArray.slice(0, -1);
-                  if (mode === 'code-visualizer') {
-                    updateJavaSourceArray(next);
-                  } else {
-                    setGuidedElements(next);
-                  }
-                }
+                setIsPlaying(false);
+                setCurrentStepIndex((prev) => Math.max(0, prev - 1));
               }}
-              disabled={displayArray.length === 0}
-              className="h-8 text-xs rounded-lg border-border"
+              disabled={currentStepIndex <= 0}
+              className="h-8 w-8 rounded-lg border-border"
+              title="Previous step"
             >
-              Remove Last
+              <SkipBack className="h-3.5 w-3.5" />
             </Button>
 
             <Button
-              variant="ghost"
               size="sm"
-              onClick={() => {
-                const sample = [0, 2, 2, 1, 1, 0];
-                if (mode === 'code-visualizer') {
-                  updateJavaSourceArray(sample);
-                } else {
-                  setGuidedElements(sample);
-                }
-              }}
-              className="h-8 text-xs rounded-lg text-muted-foreground hover:text-foreground"
+              onClick={() => setIsPlaying((p) => !p)}
+              disabled={activeStepsCount <= 1}
+              className="h-8 px-3 rounded-lg gap-1.5 text-xs font-semibold shadow-xs"
             >
-              Reset Sample
+              {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 fill-current" />}
+              <span>{isPlaying ? 'Pause' : 'Play'}</span>
             </Button>
+
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => {
+                setIsPlaying(false);
+                setCurrentStepIndex((prev) => Math.min(activeStepsCount - 1, prev + 1));
+              }}
+              disabled={currentStepIndex >= activeStepsCount - 1}
+              className="h-8 w-8 rounded-lg border-border"
+              title="Next step"
+            >
+              <SkipForward className="h-3.5 w-3.5" />
+            </Button>
+
+            <Select value={speedMs.toString()} onValueChange={(v) => setSpeedMs(parseInt(v, 10))}>
+              <SelectTrigger className="w-[72px] h-8 text-xs rounded-lg bg-background border-border">
+                <SelectValue placeholder="Speed" />
+              </SelectTrigger>
+              <SelectContent className="text-xs">
+                <SelectItem value="1400">0.5x</SelectItem>
+                <SelectItem value="700">1.0x</SelectItem>
+                <SelectItem value="350">2.0x</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Side-by-Side Workspace (No vertical scrolling needed on desktop) */}
+      <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-4 sm:p-5">
+        <div className="h-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* LEFT COLUMN (7 cols): Visual Stage + Step Banner + Variables + Array Controls */}
+          <div className="lg:col-span-7 flex flex-col gap-3.5 min-h-0 overflow-y-auto pr-0.5">
+            {/* Error Banner with Ask AI to Fix */}
+            {mode === 'code-visualizer' && javaExecution && !javaExecution.success && javaExecution.error && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-destructive/10 border border-destructive/30 text-xs text-destructive shrink-0">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-semibold">
+                      Java Error (Line {javaExecution.error.line}):
+                    </span>{' '}
+                    <span>{javaExecution.error.message}</span>
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const err = javaExecution.error!;
+                    setAiInitialPrompt(
+                      `Fix this Java error (Line ${err.line}, Col ${err.column}): ${err.message}`
+                    );
+                    setIsAiHelperOpen(true);
+                  }}
+                  className="h-7 px-2.5 text-xs gap-1.5 border-destructive/40 bg-background/80 text-destructive hover:bg-destructive/10 shrink-0"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Ask AI to Fix</span>
+                </Button>
+              </div>
+            )}
+
+            {infoNotice && (
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-xs text-primary shrink-0">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{infoNotice}</span>
+              </div>
+            )}
+
+            {/* Visual Array Stage */}
+            <div className="p-5 sm:p-6 rounded-2xl border border-border/80 bg-card/70 shadow-xs flex flex-col justify-between gap-5 flex-1 min-h-[240px]">
+              {/* Array Blocks OR General Call Stack / Program State */}
+              {displayArray.length > 0 ? (
+                <div className="flex items-end justify-center gap-2.5 sm:gap-3.5 overflow-x-auto py-2 px-1 flex-1">
+                  {displayArray.map((val, idx) => {
+                    const isSwapping =
+                      mode === 'guided'
+                        ? currentGuidedStep?.swappingIndices.includes(idx)
+                        : currentJavaEvent?.swappingIndices.includes(idx);
+
+                    const isComparing =
+                      mode === 'guided'
+                        ? currentGuidedStep?.comparingIndices.includes(idx)
+                        : currentJavaEvent?.activeIndices.includes(idx);
+
+                    const isSorted =
+                      mode === 'guided' ? currentGuidedStep?.sortedIndices.includes(idx) : false;
+
+                    const pointer = activePointers.find((p) => p.index === idx);
+
+                    return (
+                      <div key={idx} className="flex flex-col items-center gap-1.5 shrink-0">
+                        <div className="h-6 flex items-center justify-center">
+                          {pointer ? (
+                            <span
+                              className={cn(
+                                'text-[11px] font-bold px-2 py-0.5 rounded-md bg-muted/90 shadow-2xs',
+                                pointer.color
+                              )}
+                            >
+                              {pointer.name} ↓
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div
+                          className={cn(
+                            'w-12 h-13 sm:w-14 sm:h-15 rounded-xl flex items-center justify-center font-mono font-semibold text-base sm:text-lg border transition-all duration-200',
+                            isSwapping
+                              ? 'bg-rose-500/20 border-rose-500 text-rose-500 scale-105 shadow-md'
+                              : isComparing
+                              ? 'bg-amber-500/20 border-amber-500 text-amber-500 scale-105 shadow-md'
+                              : isSorted
+                              ? 'bg-emerald-500/20 border-emerald-500 text-emerald-500 shadow-xs'
+                              : 'bg-background border-border text-foreground'
+                          )}
+                        >
+                          {val}
+                        </div>
+
+                        <span className="text-[11px] font-mono text-muted-foreground/80">[{idx}]</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-3 py-4 flex-1 text-center">
+                  {currentJavaEvent && currentJavaEvent.callStack.length > 0 ? (
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Call Stack:
+                      </span>
+                      {currentJavaEvent.callStack.map((fn, i) => (
+                        <React.Fragment key={i}>
+                          <Badge variant="secondary" className="font-mono text-xs px-2.5 py-1">
+                            {fn}()
+                          </Badge>
+                          {i < currentJavaEvent.callStack.length - 1 && (
+                            <span className="text-muted-foreground text-xs">→</span>
+                          )}
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-muted-foreground">
+                      Write or paste Java code on the right to step through its execution.
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Live Step Description + Active Code Line + Progress */}
+              <div className="space-y-2.5 pt-3 border-t border-border/60">
+                {mode === 'code-visualizer' && activeSourceLineText && (
+                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-primary/10 border border-primary/20 font-mono text-xs text-primary">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider shrink-0 opacity-80">
+                      L{activeLineNumber}:
+                    </span>
+                    <code className="truncate font-semibold">{activeSourceLineText}</code>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs sm:text-sm text-foreground font-medium leading-snug">
+                    {activeDescription}
+                  </p>
+                  <Badge variant="outline" className="text-[10px] font-mono shrink-0">
+                    {activeStepsCount > 0 ? `${currentStepIndex + 1} / ${activeStepsCount}` : '0 / 0'}
+                  </Badge>
+                </div>
+
+                <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-primary transition-all duration-200"
+                    style={{
+                      width: `${
+                        activeStepsCount > 1 ? ((currentStepIndex + 1) / activeStepsCount) * 100 : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+
+                {/* Variables Pills (Clean & Scannable) */}
+                {mode === 'code-visualizer' &&
+                  currentJavaEvent &&
+                  Object.keys(currentJavaEvent.variables).length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mr-1">
+                        Vars:
+                      </span>
+                      {Object.entries(currentJavaEvent.variables).map(([key, val]) => (
+                        <span
+                          key={key}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/60 border border-border/70 font-mono text-[11px]"
+                        >
+                          <span className="text-primary font-semibold">{key}</span>
+                          <span className="text-muted-foreground">=</span>
+                          <span className="text-foreground">{String(val)}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                {/* Console Output Pill (if any stdout) */}
+                {mode === 'code-visualizer' && javaExecution?.stdout && javaExecution.stdout.length > 0 && (
+                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+                    <Terminal className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{javaExecution.stdout.join(' | ')}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Compact Array Data Controls */}
+            <div className="p-3 rounded-xl border border-border/80 bg-card/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="number"
+                  placeholder="Add value..."
+                  value={guidedInputVal}
+                  onChange={(e) => setGuidedInputVal(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const num = parseInt(guidedInputVal.trim(), 10);
+                      if (!isNaN(num)) {
+                        const next = [...displayArray, num];
+                        if (mode === 'code-visualizer') updateJavaSourceArray(next);
+                        else setGuidedElements(next);
+                        setGuidedInputVal('');
+                      }
+                    }
+                  }}
+                  className="w-24 h-8 text-xs bg-background rounded-lg border-border"
+                />
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const num = parseInt(guidedInputVal.trim(), 10);
+                    if (!isNaN(num)) {
+                      const next = [...displayArray, num];
+                      if (mode === 'code-visualizer') updateJavaSourceArray(next);
+                      else setGuidedElements(next);
+                      setGuidedInputVal('');
+                    }
+                  }}
+                  className="h-8 gap-1 text-xs rounded-lg px-2.5"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add</span>
+                </Button>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (displayArray.length > 0) {
+                      const next = displayArray.slice(0, -1);
+                      if (mode === 'code-visualizer') updateJavaSourceArray(next);
+                      else setGuidedElements(next);
+                    }
+                  }}
+                  disabled={displayArray.length === 0}
+                  className="h-8 text-xs rounded-lg border-border px-2.5"
+                >
+                  Remove Last
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const shuffled = [...displayArray].sort(() => Math.random() - 0.5);
+                    if (mode === 'code-visualizer') updateJavaSourceArray(shuffled);
+                    else setGuidedElements(shuffled);
+                  }}
+                  className="h-8 text-xs gap-1 text-muted-foreground hover:text-foreground px-2.5"
+                >
+                  <Shuffle className="h-3.5 w-3.5" />
+                  <span>Shuffle</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const sample = [0, 2, 2, 1, 1, 0];
+                    if (mode === 'code-visualizer') updateJavaSourceArray(sample);
+                    else setGuidedElements(sample);
+                  }}
+                  className="h-8 text-xs rounded-lg text-muted-foreground hover:text-foreground px-2.5"
+                >
+                  Reset
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN (5 cols): Source Code / Pseudocode Panel */}
+          <div className="lg:col-span-5 flex flex-col rounded-2xl border border-border/80 bg-card/60 overflow-hidden min-h-[340px] lg:min-h-0">
+            <div className="px-4 py-2.5 border-b border-border/70 flex items-center justify-between gap-2 bg-muted/20 shrink-0">
+              <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                <FileCode className="h-3.5 w-3.5 text-primary" />
+                <span>{mode === 'code-visualizer' ? 'Java Source' : 'Pseudocode'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-[10px] font-mono">
+                  Line {activeLineNumber}
+                </Badge>
+                {mode === 'code-visualizer' && (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsSavePresetOpen(true)}
+                      className="h-7 px-2 text-xs gap-1"
+                      title="Save current code as a preset"
+                    >
+                      <BookmarkPlus className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Save Preset</span>
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => executeJavaSource(javaSource)}
+                      className="h-7 px-2.5 text-xs font-semibold"
+                    >
+                      Run
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0">
+              {mode === 'code-visualizer' ? (
+                <CodeEditor
+                  language="java"
+                  value={javaSource}
+                  onChange={handleJavaSourceChange}
+                  options={editorOptions}
+                  activeLine={activeLineNumber}
+                />
+              ) : (
+                <div className="p-4 font-mono text-xs space-y-1 overflow-y-auto h-full">
+                  {BUILTIN_PSEUDOCODE[guidedAlgorithm].map((line, idx) => {
+                    const isLine = idx + 1 === activeLineNumber;
+                    return (
+                      <div
+                        key={idx}
+                        className={cn(
+                          'flex items-center px-2.5 py-1 rounded transition-colors',
+                          isLine
+                            ? 'bg-primary/20 text-primary font-bold border-l-2 border-primary'
+                            : 'text-muted-foreground'
+                        )}
+                      >
+                        <span className="w-5 text-[10px] text-muted-foreground/50 shrink-0">
+                          {idx + 1}
+                        </span>
+                        <span className="whitespace-pre">{line}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
+
+      {/* AI Helper Slide-over Chat */}
+      <VisualizerAiSheet
+        open={isAiHelperOpen}
+        onOpenChange={setIsAiHelperOpen}
+        currentCode={javaSource}
+        initialPrompt={aiInitialPrompt}
+        onClearInitialPrompt={() => setAiInitialPrompt(null)}
+        onApplyCode={(code) => {
+          setMode('code-visualizer');
+          handleJavaSourceChange(code);
+        }}
+      />
+
+      {/* Save Preset Dialog */}
+      <Dialog open={isSavePresetOpen} onOpenChange={setIsSavePresetOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Save Code Preset</DialogTitle>
+            <DialogDescription>
+              Save your current Java code so you can reload it anytime in one click.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            <Label htmlFor="preset-name" className="text-xs">Preset Name</Label>
+            <Input
+              id="preset-name"
+              placeholder="e.g. Insertion Sort"
+              value={newPresetName}
+              onChange={(e) => setNewPresetName(e.target.value)}
+              className="mt-1.5 text-xs"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSavePreset();
+                }
+              }}
+            />
+          </div>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline" size="sm">Cancel</Button>
+            </DialogClose>
+            <Button size="sm" onClick={handleSavePreset} disabled={!newPresetName.trim()}>
+              Save Preset
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

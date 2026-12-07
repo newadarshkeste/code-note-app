@@ -21,7 +21,8 @@ import {
   ChevronUp, 
   Sparkles, 
   ChevronRight,
-  ArrowLeft
+  ArrowLeft,
+  SlidersHorizontal
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { CodeEditor } from '@/components/CodeEditor';
@@ -60,7 +61,7 @@ export function NoteDisplay({ isMobile = false }: NoteDisplayProps) {
     notes,
     getAllNotes,
   } = useNotes();
-  const { mainDestination } = useUI();
+  const { mainDestination, setMainDestination, setPlaygroundTab, setVisualizerInitialCode } = useUI();
   const { toast } = useToast();
 
   const [isRunning, setIsRunning] = useState(false);
@@ -458,6 +459,27 @@ export function NoteDisplay({ isMobile = false }: NoteDisplayProps) {
                   </TooltipTrigger>
                   <TooltipContent side="bottom">
                     <span>Execute code sandbox</span>
+                  </TooltipContent>
+                </Tooltip>
+
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      onClick={() => {
+                        setVisualizerInitialCode(dirtyNoteContent.content);
+                        setPlaygroundTab('array');
+                        setMainDestination('playground');
+                      }}
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-2.5 text-xs rounded-md border-primary/30 bg-primary/5 text-primary hover:bg-primary/10"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      <span className="ml-1.5 hidden md:inline">Visualize</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    <span>Open this code in the Array Visualizer</span>
                   </TooltipContent>
                 </Tooltip>
               </>
