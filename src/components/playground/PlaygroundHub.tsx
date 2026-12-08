@@ -3,22 +3,18 @@
 import React from 'react';
 import { useUI } from '@/context/UIContext';
 import { ArrayPlayground } from './ArrayPlayground';
-import { RecursionCardsProvider } from '@/context/RecursionCardsContext';
-import { ReactFlowProvider } from 'reactflow';
-import { BoardsSidebar } from '@/components/recursion-cards/BoardsSidebar';
-import { RecursionCanvas } from '@/components/recursion-cards/RecursionCanvas';
-import { InspectorSidebar } from '@/components/recursion-cards/InspectorSidebar';
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
+import { DrawingBoard } from './DrawingBoard';
+import { BigOCheatSheet } from './BigOCheatSheet';
+import { DryRunPad } from './DryRunPad';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { 
-  Play, 
-  GitBranch, 
-  Share2, 
+  PenTool, 
   ArrowLeft,
   SlidersHorizontal,
   ChevronRight,
-  Sparkles
+  Zap,
+  FileText,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useNotes } from '@/context/NotesContext';
@@ -58,21 +54,21 @@ export function PlaygroundHub() {
               All Topics
             </button>
             <ChevronRight className="h-3 w-3 text-muted-foreground/60" />
-            <span className="font-semibold text-foreground">Playground</span>
+            <span className="font-semibold text-foreground">Study Lab</span>
           </div>
 
           <Badge variant="outline" className="hidden sm:inline-flex text-[10px] font-normal border-primary/30 text-primary bg-primary/5 ml-1">
-            Interactive Visualizers
+            DSA &amp; Visualizers
           </Badge>
         </div>
 
         {/* Tab Controls Switcher */}
-        <div className="flex items-center bg-muted/60 p-0.5 rounded-lg border border-border/70">
+        <div className="flex items-center flex-wrap bg-muted/60 p-0.5 rounded-lg border border-border/70 gap-0.5">
           <button
             type="button"
             onClick={() => setPlaygroundTab('array')}
             className={cn(
-              "flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all",
+              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
               playgroundTab === 'array'
                 ? "bg-background text-foreground shadow-2xs font-semibold"
                 : "text-muted-foreground hover:text-foreground"
@@ -86,43 +82,52 @@ export function PlaygroundHub() {
             type="button"
             onClick={() => setPlaygroundTab('recursion')}
             className={cn(
-              "flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all",
+              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
               playgroundTab === 'recursion'
                 ? "bg-background text-foreground shadow-2xs font-semibold"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <Share2 className="h-3.5 w-3.5 text-primary" />
-            <span>Recursion Cards</span>
+            <PenTool className="h-3.5 w-3.5 text-primary" />
+            <span>Drawing Board</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPlaygroundTab('complexity')}
+            className={cn(
+              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
+              playgroundTab === 'complexity'
+                ? "bg-background text-foreground shadow-2xs font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Zap className="h-3.5 w-3.5 text-primary" />
+            <span>Big-O</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPlaygroundTab('scratchpad')}
+            className={cn(
+              "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all",
+              playgroundTab === 'scratchpad'
+                ? "bg-background text-foreground shadow-2xs font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <FileText className="h-3.5 w-3.5 text-primary" />
+            <span>Dry-Run Pad</span>
           </button>
         </div>
       </header>
 
       {/* Main Visualizer Content Canvas */}
       <div className="flex-1 min-h-0 relative overflow-hidden">
-        {playgroundTab === 'array' ? (
-          <ArrayPlayground />
-        ) : (
-          <RecursionCardsProvider>
-            <ReactFlowProvider>
-              <div className="h-full w-full flex text-foreground bg-background font-body overflow-hidden">
-                <ResizablePanelGroup direction="horizontal">
-                  <ResizablePanel defaultSize={20} minSize={15} maxSize={30}>
-                    <BoardsSidebar />
-                  </ResizablePanel>
-                  <ResizableHandle withHandle />
-                  <ResizablePanel defaultSize={58} minSize={30}>
-                    <RecursionCanvas />
-                  </ResizablePanel>
-                  <ResizableHandle withHandle />
-                  <ResizablePanel defaultSize={22} minSize={15} maxSize={35}>
-                    <InspectorSidebar />
-                  </ResizablePanel>
-                </ResizablePanelGroup>
-              </div>
-            </ReactFlowProvider>
-          </RecursionCardsProvider>
-        )}
+        {playgroundTab === 'array' && <ArrayPlayground />}
+        {playgroundTab === 'recursion' && <DrawingBoard />}
+        {playgroundTab === 'complexity' && <BigOCheatSheet />}
+        {playgroundTab === 'scratchpad' && <DryRunPad />}
       </div>
     </div>
   );
