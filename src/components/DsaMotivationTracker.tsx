@@ -19,6 +19,9 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { useNotes } from '@/context/NotesContext';
+import { useAuth } from '@/context/AuthContext';
+import { useFirestore } from '@/firebase';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 
 export type Difficulty = 'Easy' | 'Medium' | 'Hard';
 export type TargetPeriod = 'weekly' | 'monthly';
@@ -67,6 +70,8 @@ function getRank(total: number): { title: string; color: string } {
 
 export function DsaMotivationTracker() {
   const { todos } = useNotes();
+  const { user } = useAuth();
+  const firestore = useFirestore();
   const [problems, setProblems] = useState<SolvedProblem[]>([]);
   const [target, setTarget] = useState<DsaTarget>({ period: 'weekly', count: 10 });
   const [colorRules, setColorRules] = useState<ColorRules>({
@@ -85,6 +90,7 @@ export function DsaMotivationTracker() {
   const [isEditingColors, setIsEditingColors] = useState(false);
 
   useEffect(() => {
+    // Load local cache first for instant UI
     try {
       const savedProblems = localStorage.getItem('codenote_dsa_log');
       if (savedProblems) setProblems(JSON.parse(savedProblems));
@@ -97,13 +103,40 @@ export function DsaMotivationTracker() {
       const savedColors = localStorage.getItem('codenote_dsa_color_rules');
       if (savedColors) setColorRules(JSON.parse(savedColors));
     } catch {}
-  }, []);
+
+    // Sync with Firestore DB
+    if (!user || !firestore) return;
+    const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
+    const unsub = onSnapshot(statsRef, (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        if (Array.isArray(data.dsaLog)) {
+          setProblems(data.dsaLog);
+          try { localStorage.setItem('codenote_dsa_log', JSON.stringify(data.dsaLog)); } catch {}
+        }
+        if (data.dsaTarget) {
+          setTarget(data.dsaTarget);
+          setTargetInput(String(data.dsaTarget.count));
+          try { localStorage.setItem('codenote_dsa_target', JSON.stringify(data.dsaTarget)); } catch {}
+        }
+        if (data.dsaColorRules) {
+          setColorRules(data.dsaColorRules);
+          try { localStorage.setItem('codenote_dsa_color_rules', JSON.stringify(data.dsaColorRules)); } catch {}
+        }
+      }
+    });
+    return () => unsub();
+  }, [user, firestore]);
 
   const saveProblems = (next: SolvedProblem[]) => {
     setProblems(next);
     try {
       localStorage.setItem('codenote_dsa_log', JSON.stringify(next));
     } catch {}
+    if (user && firestore) {
+      const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
+      setDoc(statsRef, { dsaLog: next }, { merge: true }).catch(() => {});
+    }
   };
 
   const saveTarget = (next: DsaTarget) => {
@@ -111,6 +144,10 @@ export function DsaMotivationTracker() {
     try {
       localStorage.setItem('codenote_dsa_target', JSON.stringify(next));
     } catch {}
+    if (user && firestore) {
+      const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
+      setDoc(statsRef, { dsaTarget: next }, { merge: true }).catch(() => {});
+    }
   };
 
   const saveColorRules = (next: ColorRules) => {
@@ -118,6 +155,10 @@ export function DsaMotivationTracker() {
     try {
       localStorage.setItem('codenote_dsa_color_rules', JSON.stringify(next));
     } catch {}
+    if (user && firestore) {
+      const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
+      setDoc(statsRef, { dsaColorRules: next }, { merge: true }).catch(() => {});
+    }
   };
 
   const handleAddProblem = () => {

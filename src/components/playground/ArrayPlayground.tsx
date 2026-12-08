@@ -34,6 +34,9 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { useUI } from '@/context/UIContext';
+import { useAuth } from '@/context/AuthContext';
+import { useFirestore } from '@/firebase';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { CodeEditor } from '@/components/CodeEditor';
@@ -261,6 +264,8 @@ public class Main {
 
 export function ArrayPlayground() {
   const { visualizerInitialCode, setVisualizerInitialCode } = useUI();
+  const { user } = useAuth();
+  const firestore = useFirestore();
   const [mode, setMode] = useState<PlaygroundMode>('code-visualizer');
 
   // Guided Mode State
@@ -288,7 +293,22 @@ export function ArrayPlayground() {
         setSavedPresets(JSON.parse(raw));
       }
     } catch {}
-  }, []);
+
+    if (!user || !firestore) return;
+    const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
+    const unsub = onSnapshot(statsRef, (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        if (Array.isArray(data.visualizerPresets)) {
+          setSavedPresets(data.visualizerPresets);
+          try {
+            localStorage.setItem('codenote_visualizer_presets', JSON.stringify(data.visualizerPresets));
+          } catch {}
+        }
+      }
+    });
+    return () => unsub();
+  }, [user, firestore]);
 
   const handleSavePreset = () => {
     const name = newPresetName.trim();
@@ -298,6 +318,10 @@ export function ArrayPlayground() {
     try {
       localStorage.setItem('codenote_visualizer_presets', JSON.stringify(next));
     } catch {}
+    if (user && firestore) {
+      const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
+      setDoc(statsRef, { visualizerPresets: next }, { merge: true }).catch(() => {});
+    }
     setNewPresetName('');
     setIsSavePresetOpen(false);
   };
@@ -308,6 +332,10 @@ export function ArrayPlayground() {
     try {
       localStorage.setItem('codenote_visualizer_presets', JSON.stringify(next));
     } catch {}
+    if (user && firestore) {
+      const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
+      setDoc(statsRef, { visualizerPresets: next }, { merge: true }).catch(() => {});
+    }
   };
 
   // Playback Controls State
