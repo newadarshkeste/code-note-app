@@ -93,7 +93,7 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
     }
   };
 
-  const handleSelectPlayground = (tab?: 'array' | 'recursion') => {
+  const handleSelectPlayground = (tab?: 'array' | 'recursion' | 'complexity' | 'scratchpad') => {
     setMainDestination('playground');
     if (tab) {
       setPlaygroundTab(tab);
@@ -228,7 +228,7 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
                   )}
                 >
                   <Share2 className="h-3 w-3 shrink-0" />
-                  <span className="truncate">Recursion Cards</span>
+                  <span className="truncate">Drawing Area</span>
                 </button>
               </div>
             )}

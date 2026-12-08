@@ -21,7 +21,22 @@ import {
   Sparkles,
   BookmarkPlus,
   X,
+  Maximize2,
+  ChevronDown,
 } from 'lucide-react';
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from '@/components/ui/resizable';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Dialog,
@@ -51,91 +66,83 @@ import {
 function RecursionTreeBranch({
   node,
   allNodes,
+  isLast = true,
+  isRoot = false,
 }: {
   node: RecursionTreeNode;
   allNodes: RecursionTreeNode[];
+  isLast?: boolean;
+  isRoot?: boolean;
 }) {
   const children = allNodes.filter((n) => n.parentId === node.id);
+  const isMerge = node.label.startsWith('merge(');
 
   return (
-    <div className="flex flex-col items-center">
+    <div className={cn('relative', !isRoot && 'pl-6')}>
+      {/* Vertical & Horizontal Connector Lines */}
+      {!isRoot && (
+        <>
+          <span
+            className={cn(
+              'absolute left-2 top-0 w-px bg-border/80',
+              isLast ? 'h-5' : 'h-full'
+            )}
+          />
+          <span className="absolute left-2 top-5 w-4 h-px bg-border/80" />
+        </>
+      )}
+
       {/* Node Card */}
-      <div
-        className={cn(
-          'inline-flex flex-col items-center gap-1 p-1.5 rounded-lg border text-[10px] font-mono transition-all shrink-0',
-          node.status === 'active'
-            ? 'bg-primary/10 border-primary/50 text-primary shadow-2xs'
-            : 'bg-muted/30 border-border/70 text-muted-foreground'
-        )}
-      >
-        <div className="flex items-center justify-between gap-2 w-full px-0.5">
-          <span className="font-semibold truncate max-w-[130px]">{node.label}</span>
-          <span>{node.status === 'active' ? '●' : '✓'}</span>
+      <div className="py-1">
+        <div
+          className={cn(
+            'inline-flex flex-wrap items-center gap-2.5 px-3 py-2 rounded-xl border text-xs font-mono transition-all',
+            node.status === 'active'
+              ? 'bg-primary/15 border-primary text-primary shadow-xs'
+              : isMerge
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+              : 'bg-card border-border/80 text-muted-foreground'
+          )}
+        >
+          <span className="font-semibold whitespace-nowrap">{node.label}</span>
+
+          {node.subArray && node.subArray.length > 0 && (
+            <div className="flex items-center gap-1">
+              {node.subArray.map((v, idx) => (
+                <span
+                  key={idx}
+                  className={cn(
+                    'w-6 h-6 rounded-md flex items-center justify-center text-[11px] font-bold border',
+                    node.status === 'active'
+                      ? 'bg-background border-primary/50 text-foreground'
+                      : 'bg-background/80 border-border/70 text-foreground/80'
+                  )}
+                >
+                  {v}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-background/60 border border-border/50 shrink-0">
+            {node.status === 'active' ? 'Running' : 'Done'}
+          </span>
         </div>
-        {node.subArray && node.subArray.length > 0 && (
-          <div className="flex items-center gap-0.5">
-            {node.subArray.map((v, idx) => (
-              <span
-                key={idx}
-                className={cn(
-                  'w-5 h-5 rounded flex items-center justify-center text-[10px] font-bold border',
-                  node.status === 'active'
-                    ? 'bg-background border-primary/40 text-foreground'
-                    : 'bg-background/60 border-border/60 text-muted-foreground'
-                )}
-              >
-                {v}
-              </span>
-            ))}
-          </div>
-        )}
       </div>
 
-      {/* Connector Arrows (/ and \) + Children */}
+      {/* Children */}
       {children.length > 0 && (
-        <>
-          <svg
-            width={children.length === 1 ? 24 : 96}
-            height="22"
-            viewBox={children.length === 1 ? '0 0 24 22' : '0 0 96 22'}
-            className="text-muted-foreground/60 shrink-0"
-          >
-            {children.length === 1 ? (
-              <path
-                d="M12 0 L12 18 M9 15 L12 20 L15 15"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ) : (
-              <>
-                <path
-                  d="M48 0 L18 18 M16 13 L18 19 L23 17"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M48 0 L78 18 M73 17 L78 19 L80 13"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </>
-            )}
-          </svg>
-          <div className="flex items-start justify-center gap-3">
-            {children.map((child) => (
-              <RecursionTreeBranch key={child.id} node={child} allNodes={allNodes} />
-            ))}
-          </div>
-        </>
+        <div className="space-y-0.5">
+          {children.map((child, idx) => (
+            <RecursionTreeBranch
+              key={child.id}
+              node={child}
+              allNodes={allNodes}
+              isLast={idx === children.length - 1}
+              isRoot={false}
+            />
+          ))}
+        </div>
       )}
     </div>
   );
@@ -281,10 +288,11 @@ export function ArrayPlayground() {
   const [isAiHelperOpen, setIsAiHelperOpen] = useState(false);
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
 
-  // Saved User Presets (localStorage)
+  // Saved User Presets (localStorage + Firestore)
   const [savedPresets, setSavedPresets] = useState<{ id: string; name: string; code: string }[]>([]);
   const [isSavePresetOpen, setIsSavePresetOpen] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
+  const [isTreeFullscreen, setIsTreeFullscreen] = useState(false);
 
   useEffect(() => {
     try {
@@ -749,54 +757,57 @@ export function ArrayPlayground() {
           </div>
 
           {mode === 'code-visualizer' ? (
-            <div className="flex items-center flex-wrap gap-1.5">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs px-2.5 rounded-lg whitespace-nowrap shrink-0"
-                onClick={() => handleJavaSourceChange(DEFAULT_JAVA_EXAMPLE)}
-              >
-                Dutch Flag
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs px-2.5 rounded-lg whitespace-nowrap shrink-0"
-                onClick={() => handleJavaSourceChange(SELECTION_SORT_JAVA)}
-              >
-                Selection Sort
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs px-2.5 rounded-lg whitespace-nowrap shrink-0"
-                onClick={() => handleJavaSourceChange(TWO_SUM_JAVA)}
-              >
-                Two Sum
-              </Button>
-              {savedPresets.map((preset) => (
-                <div
-                  key={preset.id}
-                  className="inline-flex items-center rounded-lg border border-primary/30 bg-primary/5 text-xs shrink-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleJavaSourceChange(preset.code)}
-                    className="h-8 px-2.5 text-xs font-medium text-primary hover:bg-primary/10 rounded-l-lg whitespace-nowrap"
-                  >
-                    {preset.name}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeletePreset(preset.id)}
-                    className="h-8 px-1.5 text-muted-foreground hover:text-destructive rounded-r-lg"
-                    title="Delete preset"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              ))}
-            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8 px-3 text-xs gap-1.5 rounded-lg">
+                  <span>Presets</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56 text-xs">
+                <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                  Built-in Examples
+                </DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => handleJavaSourceChange(DEFAULT_JAVA_EXAMPLE)}>
+                  Dutch Flag (0, 1, 2)
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleJavaSourceChange(SELECTION_SORT_JAVA)}>
+                  Selection Sort
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleJavaSourceChange(TWO_SUM_JAVA)}>
+                  Two Sum (Two Pointers)
+                </DropdownMenuItem>
+                {savedPresets.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                      Your Saved Presets
+                    </DropdownMenuLabel>
+                    {savedPresets.map((preset) => (
+                      <div key={preset.id} className="flex items-center justify-between pr-1">
+                        <DropdownMenuItem
+                          className="flex-1 cursor-pointer"
+                          onClick={() => handleJavaSourceChange(preset.code)}
+                        >
+                          <span className="truncate">{preset.name}</span>
+                        </DropdownMenuItem>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeletePreset(preset.id);
+                          }}
+                          className="p-1 text-muted-foreground hover:text-destructive rounded"
+                          title="Delete preset"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : (
             <div className="flex items-center gap-2 flex-wrap">
               <Select value={guidedAlgorithm} onValueChange={(val: BuiltinAlgorithm) => setGuidedAlgorithm(val)}>
@@ -919,11 +930,12 @@ export function ArrayPlayground() {
         </div>
       </header>
 
-      {/* Main Side-by-Side Workspace (No vertical scrolling needed on desktop) */}
-      <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-4 sm:p-5">
-        <div className="h-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* LEFT COLUMN (7 cols): Visual Stage + Step Banner + Variables + Array Controls */}
-          <div className="lg:col-span-7 flex flex-col gap-3.5 min-h-0 overflow-y-auto pr-0.5">
+      {/* Main Draggable Split Workspace */}
+      <div className="flex-1 min-h-0 overflow-hidden p-3 sm:p-4">
+        <ResizablePanelGroup direction="horizontal" className="h-full rounded-xl">
+          {/* LEFT PANEL: Visual Stage + Recursion Tree */}
+          <ResizablePanel defaultSize={56} minSize={30} className="min-w-0">
+            <div className="h-full flex flex-col gap-3.5 overflow-y-auto pr-2">
             {/* Error Banner with Ask AI to Fix */}
             {mode === 'code-visualizer' && javaExecution && !javaExecution.success && javaExecution.error && (
               <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-destructive/10 border border-destructive/30 text-xs text-destructive shrink-0">
@@ -1103,16 +1115,28 @@ export function ArrayPlayground() {
                   </div>
                 )}
 
-                {/* Recursion Call Tree Cards (visual binary tree with / and \ arrows) */}
+                {/* Recursion Call Tree Cards (visual binary tree with / and \ arrows + Fullscreen) */}
                 {mode === 'code-visualizer' &&
                   currentJavaEvent?.recursionTree &&
                   currentJavaEvent.recursionTree.length > 0 && (
                     <div className="pt-2.5 border-t border-border/50 space-y-2">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        Recursion Tree (Array Splitting)
+                      <div className="flex items-center justify-between">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Recursion Tree (Array Splitting)
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setIsTreeFullscreen(true)}
+                          className="h-6 px-2 text-[11px] gap-1 text-muted-foreground hover:text-foreground"
+                          title="Open Recursion Tree in Fullscreen"
+                        >
+                          <Maximize2 className="h-3 w-3" />
+                          <span>Fullscreen</span>
+                        </Button>
                       </div>
-                      <div className="overflow-x-auto overflow-y-auto max-h-64 p-2 rounded-xl bg-background/40 border border-border/50">
-                        <div className="min-w-max flex justify-center gap-4">
+                      <div className="overflow-x-auto overflow-y-auto max-h-64 p-3 rounded-xl bg-background/40 border border-border/50">
+                        <div className="min-w-max space-y-2">
                           {currentJavaEvent.recursionTree
                             .filter((n) => n.parentId === null)
                             .map((rootNode) => (
@@ -1120,6 +1144,7 @@ export function ArrayPlayground() {
                                 key={rootNode.id}
                                 node={rootNode}
                                 allNodes={currentJavaEvent.recursionTree!}
+                                isRoot
                               />
                             ))}
                         </div>
@@ -1128,93 +1153,14 @@ export function ArrayPlayground() {
                   )}
               </div>
             </div>
-
-            {/* Compact Array Data Controls */}
-            <div className="p-3 rounded-xl border border-border/80 bg-card/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-1.5">
-                <Input
-                  type="number"
-                  placeholder="Add value..."
-                  value={guidedInputVal}
-                  onChange={(e) => setGuidedInputVal(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      const num = parseInt(guidedInputVal.trim(), 10);
-                      if (!isNaN(num)) {
-                        const next = [...displayArray, num];
-                        if (mode === 'code-visualizer') updateJavaSourceArray(next);
-                        else setGuidedElements(next);
-                        setGuidedInputVal('');
-                      }
-                    }
-                  }}
-                  className="w-24 h-8 text-xs bg-background rounded-lg border-border"
-                />
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    const num = parseInt(guidedInputVal.trim(), 10);
-                    if (!isNaN(num)) {
-                      const next = [...displayArray, num];
-                      if (mode === 'code-visualizer') updateJavaSourceArray(next);
-                      else setGuidedElements(next);
-                      setGuidedInputVal('');
-                    }
-                  }}
-                  className="h-8 gap-1 text-xs rounded-lg px-2.5"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Add</span>
-                </Button>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (displayArray.length > 0) {
-                      const next = displayArray.slice(0, -1);
-                      if (mode === 'code-visualizer') updateJavaSourceArray(next);
-                      else setGuidedElements(next);
-                    }
-                  }}
-                  disabled={displayArray.length === 0}
-                  className="h-8 text-xs rounded-lg border-border px-2.5"
-                >
-                  Remove Last
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    const shuffled = [...displayArray].sort(() => Math.random() - 0.5);
-                    if (mode === 'code-visualizer') updateJavaSourceArray(shuffled);
-                    else setGuidedElements(shuffled);
-                  }}
-                  className="h-8 text-xs gap-1 text-muted-foreground hover:text-foreground px-2.5"
-                >
-                  <Shuffle className="h-3.5 w-3.5" />
-                  <span>Shuffle</span>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    const sample = [0, 2, 2, 1, 1, 0];
-                    if (mode === 'code-visualizer') updateJavaSourceArray(sample);
-                    else setGuidedElements(sample);
-                  }}
-                  className="h-8 text-xs rounded-lg text-muted-foreground hover:text-foreground px-2.5"
-                >
-                  Reset
-                </Button>
-              </div>
-            </div>
           </div>
+          </ResizablePanel>
 
-          {/* RIGHT COLUMN (5 cols): Source Code / Pseudocode Panel */}
-          <div className="lg:col-span-5 flex flex-col rounded-2xl border border-border/80 bg-card/60 overflow-hidden min-h-[340px] lg:min-h-0">
+          <ResizableHandle withHandle className="mx-1" />
+
+          {/* RIGHT PANEL: Source Code / Pseudocode Panel */}
+          <ResizablePanel defaultSize={44} minSize={25} className="min-w-0">
+          <div className="h-full flex flex-col rounded-2xl border border-border/80 bg-card/60 overflow-hidden">
             <div className="px-4 py-2.5 border-b border-border/70 flex items-center justify-between gap-2 bg-muted/20 shrink-0">
               <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 <FileCode className="h-3.5 w-3.5 text-primary" />
@@ -1282,8 +1228,35 @@ export function ArrayPlayground() {
               )}
             </div>
           </div>
-        </div>
+          </ResizablePanel>
+        </ResizablePanelGroup>
       </div>
+
+      {/* Fullscreen Recursion Tree Modal */}
+      <Dialog open={isTreeFullscreen} onOpenChange={setIsTreeFullscreen}>
+        <DialogContent className="max-w-[95vw] w-[95vw] h-[88vh] flex flex-col p-4">
+          <DialogHeader className="flex-shrink-0">
+            <DialogTitle className="text-base">Recursion Tree (Fullscreen)</DialogTitle>
+            <DialogDescription className="text-xs">
+              Step-by-step recursive call hierarchy and subarray splits.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex-1 min-h-0 overflow-auto p-6 rounded-xl bg-background/60 border border-border/60">
+            <div className="min-w-max space-y-2">
+              {currentJavaEvent?.recursionTree
+                ?.filter((n) => n.parentId === null)
+                .map((rootNode) => (
+                  <RecursionTreeBranch
+                    key={rootNode.id}
+                    node={rootNode}
+                    allNodes={currentJavaEvent.recursionTree!}
+                    isRoot
+                  />
+                ))}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* AI Helper Slide-over Chat */}
       <VisualizerAiSheet

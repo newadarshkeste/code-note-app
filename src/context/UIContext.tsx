@@ -13,8 +13,8 @@ interface UIContextType {
   showQuizGenerator: () => void;
   mainDestination: MainNavDestination;
   setMainDestination: (dest: MainNavDestination) => void;
-  playgroundTab: 'array' | 'recursion';
-  setPlaygroundTab: (tab: 'array' | 'recursion') => void;
+  playgroundTab: 'array' | 'recursion' | 'complexity' | 'scratchpad';
+  setPlaygroundTab: (tab: 'array' | 'recursion' | 'complexity' | 'scratchpad') => void;
   visualizerInitialCode: string | null;
   setVisualizerInitialCode: (code: string | null) => void;
 }
@@ -25,7 +25,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [isStudyToolsOpen, setStudyToolsOpen] = useState(false);
   const [isQuizGeneratorOpen, setQuizGeneratorOpen] = useState(false);
   const [mainDestination, setMainDestination] = useState<MainNavDestination>('topics');
-  const [playgroundTab, setPlaygroundTab] = useState<'array' | 'recursion'>('array');
+  const [playgroundTab, setPlaygroundTab] = useState<'array' | 'recursion' | 'complexity' | 'scratchpad'>('array');
   const [visualizerInitialCode, setVisualizerInitialCode] = useState<string | null>(null);
 
   const showStudyTools = () => {
