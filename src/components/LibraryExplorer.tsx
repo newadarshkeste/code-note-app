@@ -442,47 +442,39 @@ function NoteRow({
         </div>
       </div>
 
-      {/* Nested Attached Documents Section */}
+      {/* Nested Sub-Items (File-Manager Branch Style) */}
       {hasSubNotes && isExpanded && (
-        <div className="bg-muted/30 border-t border-border/60 px-4 py-2.5 pl-11 space-y-1.5">
-          <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1.5">
-            <FileText className="h-3 w-3 text-primary" />
-            <span>Attached Documents ({subNotes.length})</span>
-          </div>
-
-          <div className="space-y-1">
-            {subNotes.map((sub) => (
-              <div
-                key={sub.id}
-                onClick={() => onOpenNote(sub.id)}
-                className="group/sub flex items-center justify-between p-2 rounded-lg bg-card/80 hover:bg-card border border-border/50 hover:border-primary/40 transition-all cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0 flex-grow">
-                  {sub.type === 'code' ? (
-                    <Code2 className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-                  ) : sub.type === 'folder' ? (
-                    <Folder className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                  ) : (
-                    <FileText className="h-3.5 w-3.5 text-muted-foreground group-hover/sub:text-primary transition-colors shrink-0" />
-                  )}
-                  <span className="text-xs font-medium text-foreground group-hover/sub:text-primary transition-colors break-words">
-                    {sub.title}
+        <div className="bg-muted/20 border-t border-border/50 px-4 py-2 pl-9 space-y-1">
+          {subNotes.map((sub) => (
+            <div
+              key={sub.id}
+              onClick={() => onOpenNote(sub.id)}
+              className="group/sub flex items-center justify-between py-1.5 px-2.5 rounded-lg hover:bg-card border border-transparent hover:border-border/70 transition-all cursor-pointer"
+            >
+              <div className="flex items-center gap-2 min-w-0 flex-grow">
+                <span className="text-muted-foreground/60 font-mono text-xs select-none shrink-0">
+                  ↳
+                </span>
+                {sub.type === 'code' ? (
+                  <Code2 className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+                ) : sub.type === 'folder' ? (
+                  <Folder className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                ) : (
+                  <FileText className="h-3.5 w-3.5 text-muted-foreground group-hover/sub:text-primary transition-colors shrink-0" />
+                )}
+                <span className="text-xs font-medium text-foreground group-hover/sub:text-primary transition-colors break-words">
+                  {sub.title}
+                </span>
+                {sub.type === 'code' && sub.language && (
+                  <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.2 rounded bg-muted/60 shrink-0">
+                    {sub.language}
                   </span>
-                  {sub.type === 'code' && sub.language && (
-                    <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.2 rounded bg-muted/60 shrink-0">
-                      {sub.language}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0 ml-2">
-                  <span className="text-[10px] text-muted-foreground group-hover/sub:text-foreground hidden sm:inline">
-                    Open document &rarr;
-                  </span>
-                </div>
+                )}
               </div>
-            ))}
-          </div>
+
+              <ArrowRight className="h-3 w-3 text-muted-foreground/50 group-hover/sub:text-primary group-hover/sub:translate-x-0.5 transition-all shrink-0 ml-2" />
+            </div>
+          ))}
         </div>
       )}
     </div>
