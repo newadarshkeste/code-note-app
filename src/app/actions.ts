@@ -108,3 +108,17 @@ export async function getVisualizerAiResponse(currentCode: string, prompt: strin
         return { success: false, error: errorMessage };
     }
 }
+
+export async function verifyAdminCredentials(username: string, password: string) {
+    const validUser = process.env.ADMIN_USERNAME;
+    const validPass = process.env.ADMIN_PASSWORD;
+
+    if (!validUser || !validPass) {
+        return { success: false, error: 'Admin credentials are not configured in environment variables.' };
+    }
+
+    if (username.trim() === validUser && password === validPass) {
+        return { success: true };
+    }
+    return { success: false, error: 'Invalid admin username or password.' };
+}

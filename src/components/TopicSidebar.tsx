@@ -26,7 +26,8 @@ import {
   LayoutGrid,
   FolderOpen,
   SlidersHorizontal,
-  Compass
+  Compass,
+  Trophy
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from './ui/scroll-area';
@@ -228,7 +229,20 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
                   )}
                 >
                   <Share2 className="h-3 w-3 shrink-0" />
-                  <span className="truncate">Drawing Area</span>
+                  <span className="truncate">Drawing Board</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectPlayground('leaderboard')}
+                  className={cn(
+                    "w-full flex items-center gap-2 h-7 px-2 rounded-md text-xs transition-colors text-left",
+                    playgroundTab === 'leaderboard'
+                      ? "bg-primary/15 text-primary font-semibold"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                  )}
+                >
+                  <Trophy className="h-3 w-3 shrink-0 text-amber-500" />
+                  <span className="truncate">Leaderboard</span>
                 </button>
               </div>
             )}

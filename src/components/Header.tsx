@@ -10,11 +10,16 @@ import {
   BrainCircuit, 
   Sparkles,
   Flame,
-  CheckCircle2
+  CheckCircle2,
+  User,
+  Users,
+  Share2,
+  Trophy
 } from 'lucide-react';
 import { CodeNoteLogo } from './CodeNoteLogo';
 import { ThemeCustomizer } from './ThemeCustomizer';
 import { ThemeToggle } from './ThemeToggle';
+import { ProfileAndCommunityModal } from './ProfileAndCommunityModal';
 import { 
   DropdownMenu,
   DropdownMenuContent,
@@ -39,9 +44,11 @@ interface HeaderProps {
 
 export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
   const { user, logout } = useAuth();
-  const { showStudyTools, showQuizGenerator } = useUI();
+  const { showStudyTools, showQuizGenerator, setMainDestination, setPlaygroundTab } = useUI();
   const { studyStats, activeTopic, activeNote } = useNotes();
   const { pomodoro, streak } = studyStats;
+  const [profileModalOpen, setProfileModalOpen] = React.useState(false);
+  const [profileModalTab, setProfileModalTab] = React.useState<'profile' | 'community' | 'share'>('profile');
 
   const formatTimer = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -147,6 +154,27 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
               <span>Generate AI Quiz from notes</span>
             </TooltipContent>
           </Tooltip>
+
+          {/* Leaderboard trigger */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setPlaygroundTab('leaderboard');
+                  setMainDestination('playground');
+                }}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <Trophy className="h-3.5 w-3.5 text-amber-500" />
+                <span className="hidden sm:inline">Leaderboard</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              <span>Open Leaderboard &amp; DSA Tracker</span>
+            </TooltipContent>
+          </Tooltip>
         </div>
 
         {/* Right Section: Theme Controls & User Account Profile */}
@@ -180,6 +208,28 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
               </DropdownMenuLabel>
               <DropdownMenuSeparator className="my-1" />
               <DropdownMenuItem 
+                onSelect={() => setTimeout(() => { setProfileModalTab('profile'); setProfileModalOpen(true); }, 0)}
+                className="cursor-pointer text-xs rounded-lg py-1.5 flex items-center gap-2"
+              >
+                <User className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>My Profile</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem 
+                onSelect={() => setTimeout(() => { setProfileModalTab('community'); setProfileModalOpen(true); }, 0)}
+                className="cursor-pointer text-xs rounded-lg py-1.5 flex items-center gap-2"
+              >
+                <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>Community Progress</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem 
+                onSelect={() => setTimeout(() => { setProfileModalTab('share'); setProfileModalOpen(true); }, 0)}
+                className="cursor-pointer text-xs rounded-lg py-1.5 flex items-center gap-2"
+              >
+                <Share2 className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>Admin Share Topics</span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="my-1" />
+              <DropdownMenuItem 
                 onClick={showStudyTools} 
                 className="cursor-pointer text-xs rounded-lg py-1.5 flex items-center gap-2"
               >
@@ -205,6 +255,11 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
           </DropdownMenu>
         </div>
       </header>
+      <ProfileAndCommunityModal
+        open={profileModalOpen}
+        onOpenChange={setProfileModalOpen}
+        defaultTab={profileModalTab}
+      />
     </TooltipProvider>
   );
 }

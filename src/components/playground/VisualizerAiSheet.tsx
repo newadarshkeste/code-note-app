@@ -142,7 +142,7 @@ export function VisualizerAiSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-[400px] sm:w-[480px] sm:max-w-none p-0 flex flex-col border-l border-border bg-card">
+      <SheetContent className="w-full sm:w-[480px] sm:max-w-none p-0 flex flex-col border-l border-border bg-card">
         <SheetHeader className="p-4 border-b border-border/80 flex-shrink-0 text-left">
           <SheetTitle className="flex items-center gap-2 text-base font-semibold">
             <Sparkles className="h-4 w-4 text-primary" />
