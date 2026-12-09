@@ -123,24 +123,6 @@ export function AllTopicsOverview() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={showStudyTools}
-                  className="h-9 px-3.5 text-xs gap-1.5 rounded-lg"
-                >
-                  <Trophy className="h-3.5 w-3.5 text-amber-500" />
-                  <span>Focus Hub</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={showQuizGenerator}
-                  className="h-9 px-3.5 text-xs gap-1.5 rounded-lg"
-                >
-                  <BrainCircuit className="h-3.5 w-3.5 text-primary" />
-                  <span>AI Quiz</span>
-                </Button>
-                <Button
                   size="sm"
                   onClick={() => setIsNewTopicDialogOpen(true)}
                   className="gap-1.5 h-9 px-4 text-xs font-semibold shadow-xs rounded-lg"

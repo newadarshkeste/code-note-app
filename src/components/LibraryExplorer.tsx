@@ -572,21 +572,29 @@ export function LibraryExplorer({
   const handleCreateNote = async () => {
     if (!newNoteTitle.trim() || !activeTopic) return;
 
+    const title = newNoteTitle.trim();
+    const type = newNoteType;
+    const language = newNoteType === 'code' ? newNoteLanguage : undefined;
+    const parentId = newNoteParentId ?? currentFolderId;
+
+    // Close dialog first so Radix UI cleans up body pointer-events before LibraryExplorer unmounts
+    setNewNoteTitle('');
+    setNewNoteType('code');
+    setNewNoteParentId(null);
+    setIsNoteDialogOpen(false);
+    document.body.style.pointerEvents = '';
+
     try {
       await addNote({
-        title: newNoteTitle.trim(),
-        type: newNoteType,
-        language: newNoteType === 'code' ? newNoteLanguage : undefined,
-        parentId: newNoteParentId ?? currentFolderId,
+        title,
+        type,
+        language,
+        parentId,
       });
 
-      setNewNoteTitle('');
-      setNewNoteType('code');
-      setNewNoteParentId(null);
-      setIsNoteDialogOpen(false);
       toast({
         title: "Item created",
-        description: `"${newNoteTitle}" has been added.`,
+        description: `"${title}" has been added.`,
       });
     } catch (error) {
       toast({

@@ -15,6 +15,8 @@ import {
   Trash2,
   Sparkles,
   Palette,
+  Flame,
+  BarChart3,
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -22,6 +24,15 @@ import { useNotes } from '@/context/NotesContext';
 import { useAuth } from '@/context/AuthContext';
 import { useFirestore } from '@/firebase';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip as RechartsTooltip,
+  CartesianGrid,
+} from 'recharts';
 
 export type Difficulty = 'Easy' | 'Medium' | 'Hard';
 export type TargetPeriod = 'weekly' | 'monthly';
@@ -88,40 +99,57 @@ export function DsaMotivationTracker() {
   const [isEditingTarget, setIsEditingTarget] = useState(false);
   const [targetInput, setTargetInput] = useState('10');
   const [isEditingColors, setIsEditingColors] = useState(false);
+  const [chartPeriod, setChartPeriod] = useState<'weekly' | 'monthly' | 'yearly'>('weekly');
 
   useEffect(() => {
-    // Load local cache first for instant UI
+    if (!user) {
+      setProblems([]);
+      setTarget({ period: 'weekly', count: 10 });
+      setTargetInput('10');
+      setColorRules({ threshold: 3, metColor: '#10b981', belowColor: '#ef4444' });
+      return;
+    }
+
+    const logKey = `codenote_dsa_log_${user.uid}`;
+    const targetKey = `codenote_dsa_target_${user.uid}`;
+    const colorKey = `codenote_dsa_color_rules_${user.uid}`;
+
+    // Load user-scoped local cache first
     try {
-      const savedProblems = localStorage.getItem('codenote_dsa_log');
-      if (savedProblems) setProblems(JSON.parse(savedProblems));
-      const savedTarget = localStorage.getItem('codenote_dsa_target');
+      const savedProblems = localStorage.getItem(logKey);
+      setProblems(savedProblems ? JSON.parse(savedProblems) : []);
+      const savedTarget = localStorage.getItem(targetKey);
       if (savedTarget) {
         const parsed = JSON.parse(savedTarget);
         setTarget(parsed);
         setTargetInput(String(parsed.count));
+      } else {
+        setTarget({ period: 'weekly', count: 10 });
+        setTargetInput('10');
       }
-      const savedColors = localStorage.getItem('codenote_dsa_color_rules');
+      const savedColors = localStorage.getItem(colorKey);
       if (savedColors) setColorRules(JSON.parse(savedColors));
+      else setColorRules({ threshold: 3, metColor: '#10b981', belowColor: '#ef4444' });
     } catch {}
 
     // Sync with Firestore DB
-    if (!user || !firestore) return;
+    if (!firestore) return;
     const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
     const unsub = onSnapshot(statsRef, (snap) => {
       if (snap.exists()) {
         const data = snap.data();
         if (Array.isArray(data.dsaLog)) {
           setProblems(data.dsaLog);
-          try { localStorage.setItem('codenote_dsa_log', JSON.stringify(data.dsaLog)); } catch {}
+          try { localStorage.setItem(logKey, JSON.stringify(data.dsaLog)); } catch {}
         }
         if (data.dsaTarget) {
           setTarget(data.dsaTarget);
           setTargetInput(String(data.dsaTarget.count));
-          try { localStorage.setItem('codenote_dsa_target', JSON.stringify(data.dsaTarget)); } catch {}
+          try { localStorage.setItem(targetKey, JSON.stringify(data.dsaTarget)); } catch {}
         }
         if (data.dsaColorRules) {
           setColorRules(data.dsaColorRules);
-          try { localStorage.setItem('codenote_dsa_color_rules', JSON.stringify(data.dsaColorRules)); } catch {}
+          try { localStorage.setItem(colorKey, JSON.stringify(data.dsaColorRules)); } catch {}
         }
       }
     });
@@ -130,10 +158,11 @@ export function DsaMotivationTracker() {
 
   const saveProblems = (next: SolvedProblem[]) => {
     setProblems(next);
+    if (!user) return;
     try {
-      localStorage.setItem('codenote_dsa_log', JSON.stringify(next));
+      localStorage.setItem(`codenote_dsa_log_${user.uid}`, JSON.stringify(next));
     } catch {}
-    if (user && firestore) {
+    if (firestore) {
       const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
       setDoc(statsRef, { dsaLog: next }, { merge: true }).catch(() => {});
     }
@@ -141,10 +170,11 @@ export function DsaMotivationTracker() {
 
   const saveTarget = (next: DsaTarget) => {
     setTarget(next);
+    if (!user) return;
     try {
-      localStorage.setItem('codenote_dsa_target', JSON.stringify(next));
+      localStorage.setItem(`codenote_dsa_target_${user.uid}`, JSON.stringify(next));
     } catch {}
-    if (user && firestore) {
+    if (firestore) {
       const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
       setDoc(statsRef, { dsaTarget: next }, { merge: true }).catch(() => {});
     }
@@ -152,10 +182,11 @@ export function DsaMotivationTracker() {
 
   const saveColorRules = (next: ColorRules) => {
     setColorRules(next);
+    if (!user) return;
     try {
-      localStorage.setItem('codenote_dsa_color_rules', JSON.stringify(next));
+      localStorage.setItem(`codenote_dsa_color_rules_${user.uid}`, JSON.stringify(next));
     } catch {}
-    if (user && firestore) {
+    if (firestore) {
       const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
       setDoc(statsRef, { dsaColorRules: next }, { merge: true }).catch(() => {});
     }
@@ -164,17 +195,18 @@ export function DsaMotivationTracker() {
   const handleAddProblem = () => {
     const trimmed = problemName.trim();
     if (!trimmed) return;
-    const today = formatDateYMD(new Date());
+    const targetDate = selectedDate || formatDateYMD(new Date());
+    const [y, m, d] = targetDate.split('-').map(Number);
+    const dateTimestamp = new Date(y, m - 1, d, 12, 0, 0).getTime();
     const newItem: SolvedProblem = {
       id: `prob_${Date.now()}`,
       name: trimmed,
       difficulty,
-      date: today,
-      createdAt: Date.now(),
+      date: targetDate,
+      createdAt: dateTimestamp,
     };
     saveProblems([newItem, ...problems]);
     setProblemName('');
-    setSelectedDate(today);
   };
 
   const handleDeleteProblem = (id: string) => {
@@ -216,6 +248,63 @@ export function DsaMotivationTracker() {
   const totalSolved = problems.length + totalCompletedTodos;
   const rank = getRank(totalSolved);
 
+  // Calculate consecutive-day streak directly from calendar data
+  const calendarStreak = useMemo(() => {
+    let streak = 0;
+    const d = new Date();
+    // If nothing logged today yet, check starting from yesterday
+    if (getCountForDate(formatDateYMD(d)) === 0) {
+      d.setDate(d.getDate() - 1);
+    }
+    while (getCountForDate(formatDateYMD(d)) > 0) {
+      streak++;
+      d.setDate(d.getDate() - 1);
+    }
+    return streak;
+  }, [problemsByDate, completedTodosByDate]);
+
+  // Sync user's latest solved count & streak to Community Leaderboard when Share Progress is enabled
+  useEffect(() => {
+    if (!user) return;
+    let shareProgress = true;
+    let displayName = user.displayName || user.email?.split('@')[0] || 'Coder';
+    let targetRole = 'Developer';
+    let bio = '';
+
+    try {
+      const rawProfile = localStorage.getItem(`codenote_profile_${user.uid}`);
+      if (rawProfile) {
+        const parsed = JSON.parse(rawProfile);
+        shareProgress = parsed.shareProgress !== false;
+        if (parsed.displayName) displayName = parsed.displayName;
+        if (parsed.targetRole) targetRole = parsed.targetRole;
+        if (parsed.bio) bio = parsed.bio;
+      }
+    } catch {}
+
+    if (!shareProgress) return;
+
+    const entry = {
+      uid: user.uid,
+      displayName,
+      targetRole,
+      bio,
+      totalSolved,
+      streak: calendarStreak,
+    };
+
+    try {
+      const rawComm = localStorage.getItem('codenote_community_progress');
+      const list = rawComm ? JSON.parse(rawComm) : [];
+      const next = [entry, ...list.filter((c: any) => c.uid !== user.uid)];
+      localStorage.setItem('codenote_community_progress', JSON.stringify(next));
+    } catch {}
+
+    if (firestore) {
+      setDoc(doc(firestore, 'communityProgress', user.uid), entry, { merge: true }).catch(() => {});
+    }
+  }, [user, firestore, totalSolved, calendarStreak]);
+
   // Target progress calculation
   const periodSolvedCount = useMemo(() => {
     const now = new Date();
@@ -245,6 +334,57 @@ export function DsaMotivationTracker() {
   const selectedProblems = problemsByDate.get(selectedDate) || [];
   const selectedTodos = completedTodosByDate.get(selectedDate) || [];
 
+  // Animated Progress Graph Data (Weekly / Monthly / Yearly)
+  const chartData = useMemo(() => {
+    if (chartPeriod === 'weekly') {
+      const days: { label: string; count: number }[] = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const dateStr = formatDateYMD(d);
+        days.push({
+          label: d.toLocaleDateString('en-US', { weekday: 'short' }),
+          count: getCountForDate(dateStr),
+        });
+      }
+      return days;
+    }
+
+    if (chartPeriod === 'monthly') {
+      const days: { label: string; count: number }[] = [];
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const dateStr = formatDateYMD(d);
+        days.push({
+          label: `${d.getDate()}/${d.getMonth() + 1}`,
+          count: getCountForDate(dateStr),
+        });
+      }
+      return days;
+    }
+
+    // Yearly (last 12 months)
+    const months: { label: string; count: number }[] = [];
+    const now = new Date();
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      let sum = 0;
+      problemsByDate.forEach((list, dateKey) => {
+        if (dateKey.startsWith(ym)) sum += list.length;
+      });
+      completedTodosByDate.forEach((list, dateKey) => {
+        if (dateKey.startsWith(ym)) sum += list.length;
+      });
+      months.push({
+        label: d.toLocaleDateString('en-US', { month: 'short' }),
+        count: sum,
+      });
+    }
+    return months;
+  }, [chartPeriod, problemsByDate, completedTodosByDate]);
+
   return (
     <div className="space-y-4">
       {/* 1. Total Solved & Rank Banner */}
@@ -255,7 +395,13 @@ export function DsaMotivationTracker() {
           </div>
           <div>
             <div className="text-xs font-semibold text-foreground">Total Solved &amp; Tasks</div>
-            <div className="text-[11px] text-muted-foreground">{todayCount} completed today</div>
+            <div className="text-[11px] text-muted-foreground flex items-center gap-2">
+              <span>{todayCount} today</span>
+              <span className="inline-flex items-center gap-0.5 text-orange-500 font-semibold">
+                <Flame className="h-3 w-3" />
+                {calendarStreak}d streak
+              </span>
+            </div>
           </div>
         </div>
         <div className="text-right">
@@ -263,6 +409,78 @@ export function DsaMotivationTracker() {
           <Badge variant="outline" className={cn('text-[10px] font-medium', rank.color)}>
             {rank.title}
           </Badge>
+        </div>
+      </div>
+
+      {/* 1.5. Animated Progress Graph (Weekly / Monthly / Yearly) */}
+      <div className="p-3.5 rounded-xl border border-border/80 bg-card/60 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+            <BarChart3 className="h-3.5 w-3.5 text-primary" />
+            <span>Progress Graph</span>
+          </span>
+          <div className="flex items-center bg-muted/60 p-0.5 rounded-lg border border-border/70 text-[10px]">
+            {(['weekly', 'monthly', 'yearly'] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setChartPeriod(p)}
+                className={cn(
+                  'px-2 py-0.5 rounded-md capitalize font-medium transition-all',
+                  chartPeriod === p
+                    ? 'bg-background text-foreground shadow-2xs font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="h-36 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={chartData} margin={{ top: 6, right: 6, left: -24, bottom: 0 }}>
+              <defs>
+                <linearGradient id="dsaProgressGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.45} />
+                  <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                allowDecimals={false}
+                tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <RechartsTooltip
+                contentStyle={{
+                  backgroundColor: 'hsl(var(--card))',
+                  borderColor: 'hsl(var(--border))',
+                  borderRadius: '8px',
+                  fontSize: '11px',
+                }}
+              />
+              <Area
+                type="monotone"
+                dataKey="count"
+                name="Solved"
+                stroke="hsl(var(--primary))"
+                strokeWidth={2}
+                fillOpacity={1}
+                fill="url(#dsaProgressGrad)"
+                isAnimationActive={true}
+                animationDuration={600}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
       </div>
 
@@ -345,11 +563,16 @@ export function DsaMotivationTracker() {
         )}
       </div>
 
-      {/* 3. Log Today's Solved Problem */}
+      {/* 3. Log Solved Problem (for Selected Date) */}
       <div className="p-3.5 rounded-xl border border-border/80 bg-card/60 space-y-2">
-        <div className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-          <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
-          <span>Log Solved Problem</span>
+        <div className="text-xs font-semibold text-foreground flex items-center justify-between gap-1.5">
+          <span className="flex items-center gap-1.5">
+            <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
+            <span>Log Solved Problem</span>
+          </span>
+          <Badge variant="outline" className="text-[10px] font-mono">
+            {selectedDate === todayStr ? 'Today' : selectedDate}
+          </Badge>
         </div>
         <div className="flex items-center gap-1.5">
           <Input

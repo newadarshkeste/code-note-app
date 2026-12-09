@@ -52,6 +52,7 @@ import { useUI } from '@/context/UIContext';
 import { useAuth } from '@/context/AuthContext';
 import { useFirestore } from '@/firebase';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { CodeEditor } from '@/components/CodeEditor';
@@ -273,6 +274,7 @@ export function ArrayPlayground() {
   const { visualizerInitialCode, setVisualizerInitialCode } = useUI();
   const { user } = useAuth();
   const firestore = useFirestore();
+  const isMobile = useIsMobile();
   const [mode, setMode] = useState<PlaygroundMode>('code-visualizer');
 
   // Guided Mode State
@@ -295,14 +297,19 @@ export function ArrayPlayground() {
   const [isTreeFullscreen, setIsTreeFullscreen] = useState(false);
 
   useEffect(() => {
+    if (!user) {
+      setSavedPresets([]);
+      return;
+    }
+    const lsKey = `codenote_visualizer_presets_${user.uid}`;
     try {
-      const raw = localStorage.getItem('codenote_visualizer_presets');
-      if (raw) {
-        setSavedPresets(JSON.parse(raw));
-      }
-    } catch {}
+      const raw = localStorage.getItem(lsKey);
+      setSavedPresets(raw ? JSON.parse(raw) : []);
+    } catch {
+      setSavedPresets([]);
+    }
 
-    if (!user || !firestore) return;
+    if (!firestore) return;
     const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
     const unsub = onSnapshot(statsRef, (snap) => {
       if (snap.exists()) {
@@ -310,7 +317,7 @@ export function ArrayPlayground() {
         if (Array.isArray(data.visualizerPresets)) {
           setSavedPresets(data.visualizerPresets);
           try {
-            localStorage.setItem('codenote_visualizer_presets', JSON.stringify(data.visualizerPresets));
+            localStorage.setItem(lsKey, JSON.stringify(data.visualizerPresets));
           } catch {}
         }
       }
@@ -320,13 +327,13 @@ export function ArrayPlayground() {
 
   const handleSavePreset = () => {
     const name = newPresetName.trim();
-    if (!name) return;
+    if (!name || !user) return;
     const next = [...savedPresets, { id: `preset_${Date.now()}`, name, code: javaSource }];
     setSavedPresets(next);
     try {
-      localStorage.setItem('codenote_visualizer_presets', JSON.stringify(next));
+      localStorage.setItem(`codenote_visualizer_presets_${user.uid}`, JSON.stringify(next));
     } catch {}
-    if (user && firestore) {
+    if (firestore) {
       const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
       setDoc(statsRef, { visualizerPresets: next }, { merge: true }).catch(() => {});
     }
@@ -335,12 +342,13 @@ export function ArrayPlayground() {
   };
 
   const handleDeletePreset = (id: string) => {
+    if (!user) return;
     const next = savedPresets.filter((p) => p.id !== id);
     setSavedPresets(next);
     try {
-      localStorage.setItem('codenote_visualizer_presets', JSON.stringify(next));
+      localStorage.setItem(`codenote_visualizer_presets_${user.uid}`, JSON.stringify(next));
     } catch {}
-    if (user && firestore) {
+    if (firestore) {
       const statsRef = doc(firestore, 'users', user.uid, 'studyStats', user.uid);
       setDoc(statsRef, { visualizerPresets: next }, { merge: true }).catch(() => {});
     }
@@ -930,12 +938,12 @@ export function ArrayPlayground() {
         </div>
       </header>
 
-      {/* Main Draggable Split Workspace */}
-      <div className="flex-1 min-h-0 overflow-hidden p-3 sm:p-4">
-        <ResizablePanelGroup direction="horizontal" className="h-full rounded-xl">
-          {/* LEFT PANEL: Visual Stage + Recursion Tree */}
-          <ResizablePanel defaultSize={56} minSize={30} className="min-w-0">
-            <div className="h-full flex flex-col gap-3.5 overflow-y-auto pr-2">
+      {/* Main Draggable Split Workspace (Vertical on mobile, Horizontal on desktop) */}
+      <div className="flex-1 min-h-0 overflow-hidden p-2 sm:p-4">
+        <ResizablePanelGroup direction={isMobile ? 'vertical' : 'horizontal'} className="h-full rounded-xl">
+          {/* LEFT / TOP PANEL: Visual Stage + Recursion Tree */}
+          <ResizablePanel defaultSize={isMobile ? 55 : 56} minSize={25} className="min-w-0 min-h-0">
+            <div className="h-full flex flex-col gap-3.5 overflow-y-auto pr-1 sm:pr-2">
             {/* Error Banner with Ask AI to Fix */}
             {mode === 'code-visualizer' && javaExecution && !javaExecution.success && javaExecution.error && (
               <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-destructive/10 border border-destructive/30 text-xs text-destructive shrink-0">
@@ -1156,10 +1164,10 @@ export function ArrayPlayground() {
           </div>
           </ResizablePanel>
 
-          <ResizableHandle withHandle className="mx-1" />
+          <ResizableHandle withHandle className={isMobile ? 'my-1' : 'mx-1'} />
 
-          {/* RIGHT PANEL: Source Code / Pseudocode Panel */}
-          <ResizablePanel defaultSize={44} minSize={25} className="min-w-0">
+          {/* RIGHT / BOTTOM PANEL: Source Code / Pseudocode Panel */}
+          <ResizablePanel defaultSize={isMobile ? 45 : 44} minSize={25} className="min-w-0 min-h-0">
           <div className="h-full flex flex-col rounded-2xl border border-border/80 bg-card/60 overflow-hidden">
             <div className="px-4 py-2.5 border-b border-border/70 flex items-center justify-between gap-2 bg-muted/20 shrink-0">
               <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">

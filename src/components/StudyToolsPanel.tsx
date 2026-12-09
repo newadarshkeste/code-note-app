@@ -3,11 +3,10 @@
 import React from 'react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from './ui/sheet';
 import { Button } from './ui/button';
-import { Timer, BrainCircuit, ListTodo, Trophy } from 'lucide-react';
+import { Timer, BrainCircuit, ListTodo } from 'lucide-react';
 import { Pomodoro } from './Pomodoro';
 import { DailyTracker } from './DailyTracker';
 import { StreakCounter } from './StreakCounter';
-import { DsaMotivationTracker } from './DsaMotivationTracker';
 import { ScrollArea } from './ui/scroll-area';
 import { Separator } from './ui/separator';
 import { useNotes } from '@/context/NotesContext';
@@ -85,20 +84,7 @@ export function StudyToolsPanel() {
   
   const panelContent = (
     <div className="p-4 space-y-4">
-        <Accordion type="multiple" defaultValue={['dsa-tracker', 'pomodoro']} className="w-full">
-            <AccordionItem value="dsa-tracker">
-                <AccordionTrigger className="text-base font-semibold py-2">
-                    <div className="flex items-center gap-2">
-                        <Trophy className="h-5 w-5 text-amber-500" />
-                        <span>DSA Tracker &amp; Targets</span>
-                    </div>
-                </AccordionTrigger>
-                <AccordionContent className="pt-3 space-y-4">
-                    <DsaMotivationTracker />
-                    <Separator />
-                    <TodoList />
-                </AccordionContent>
-            </AccordionItem>
+        <Accordion type="multiple" defaultValue={['pomodoro', 'tasks']} className="w-full">
             <AccordionItem value="pomodoro">
                 <AccordionTrigger className="text-base font-semibold py-2">
                     <div className="flex items-center gap-2">
