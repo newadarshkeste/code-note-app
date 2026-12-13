@@ -23,7 +23,11 @@ import {
   X,
   Maximize2,
   ChevronDown,
+  Blocks,
+  Wand2,
 } from 'lucide-react';
+import { DsaSnippetsDrawer } from './DsaSnippetsDrawer';
+import { VisualCodeBuilder } from './VisualCodeBuilder';
 import {
   ResizableHandle,
   ResizablePanel,
@@ -145,12 +149,22 @@ function RecursionTreeBranch({
           ))}
         </div>
       )}
+      {/* DSA Building-Block Snippets Drawer */}
+      <DsaSnippetsDrawer
+        open={isSnippetsOpen}
+        onOpenChange={setIsSnippetsOpen}
+        onInsertSnippet={(snippetCode) => {
+          setMode('code-visualizer');
+          const updated = javaSource + '\n\n// Inserted Snippet:\n' + snippetCode;
+          handleJavaSourceChange(updated);
+        }}
+      />
     </div>
   );
 }
 
 export type BuiltinAlgorithm = 'bubble-sort' | 'linear-search' | 'binary-search';
-export type PlaygroundMode = 'guided' | 'code-visualizer';
+export type PlaygroundMode = 'guided' | 'code-visualizer' | 'builder';
 export type SortOrder = 'asc' | 'desc';
 
 export interface GuidedSimulationStep {
@@ -295,6 +309,7 @@ export function ArrayPlayground() {
   const [isSavePresetOpen, setIsSavePresetOpen] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
   const [isTreeFullscreen, setIsTreeFullscreen] = useState(false);
+  const [isSnippetsOpen, setIsSnippetsOpen] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -762,6 +777,19 @@ export function ArrayPlayground() {
               <SlidersHorizontal className="h-3.5 w-3.5 text-primary shrink-0" />
               <span>Guided</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setMode('builder')}
+              className={cn(
+                'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap',
+                mode === 'builder'
+                  ? 'bg-background text-foreground shadow-2xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <Wand2 className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>Visual Builder</span>
+            </button>
           </div>
 
           {mode === 'code-visualizer' ? (
@@ -860,8 +888,17 @@ export function ArrayPlayground() {
           )}
         </div>
 
-        {/* Right: AI Helper & Playback Controls */}
+        {/* Right: Snippets, AI Helper & Playback Controls */}
         <div className="flex items-center flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsSnippetsOpen(true)}
+            className="h-8 px-3 rounded-lg gap-1.5 text-xs font-medium shrink-0"
+          >
+            <Blocks className="h-3.5 w-3.5 text-primary" />
+            <span>Snippets</span>
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -938,7 +975,17 @@ export function ArrayPlayground() {
         </div>
       </header>
 
-      {/* Main Draggable Split Workspace (Vertical on mobile, Horizontal on desktop) */}
+      {/* Main Draggable Split Workspace (OR Visual-to-Code Builder) */}
+      {mode === 'builder' ? (
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <VisualCodeBuilder
+            onRunInVisualizer={(code) => {
+              setMode('code-visualizer');
+              handleJavaSourceChange(code);
+            }}
+          />
+        </div>
+      ) : (
       <div className="flex-1 min-h-0 overflow-hidden p-2 sm:p-4">
         <ResizablePanelGroup direction={isMobile ? 'vertical' : 'horizontal'} className="h-full rounded-xl">
           {/* LEFT / TOP PANEL: Visual Stage + Recursion Tree */}
@@ -1239,6 +1286,7 @@ export function ArrayPlayground() {
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>
+      )}
 
       {/* Fullscreen Recursion Tree Modal */}
       <Dialog open={isTreeFullscreen} onOpenChange={setIsTreeFullscreen}>
@@ -1314,6 +1362,16 @@ export function ArrayPlayground() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* DSA Building-Block Snippets Drawer */}
+      <DsaSnippetsDrawer
+        open={isSnippetsOpen}
+        onOpenChange={setIsSnippetsOpen}
+        onInsertSnippet={(snippetCode) => {
+          setMode('code-visualizer');
+          const updated = javaSource + '\n\n// Inserted Snippet:\n' + snippetCode;
+          handleJavaSourceChange(updated);
+        }}
+      />
     </div>
   );
 }

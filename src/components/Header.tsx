@@ -14,7 +14,10 @@ import {
   User,
   Users,
   Share2,
-  Trophy
+  Trophy,
+  WifiOff,
+  RefreshCw,
+  Cloud
 } from 'lucide-react';
 import { CodeNoteLogo } from './CodeNoteLogo';
 import { ThemeCustomizer } from './ThemeCustomizer';
@@ -45,7 +48,7 @@ interface HeaderProps {
 export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
   const { user, logout } = useAuth();
   const { showStudyTools, showQuizGenerator, setMainDestination, setPlaygroundTab } = useUI();
-  const { studyStats, activeTopic, activeNote } = useNotes();
+  const { studyStats, activeTopic, activeNote, isOnline, pendingSyncCount, isSyncing } = useNotes();
   const { pomodoro, streak } = studyStats;
   const [profileModalOpen, setProfileModalOpen] = React.useState(false);
   const [profileModalTab, setProfileModalTab] = React.useState<'profile' | 'community' | 'share'>('profile');
@@ -100,6 +103,43 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
 
         {/* Center / Action Area: Quick Study & Focus Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Offline / Local Storage & Sync Status Indicator */}
+          {(!isOnline || isSyncing || pendingSyncCount > 0) && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
+                    !isOnline
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                      : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30'
+                  }`}
+                >
+                  {!isOnline ? (
+                    <WifiOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                  )}
+                  <span className="hidden sm:inline">
+                    {!isOnline
+                      ? pendingSyncCount > 0
+                        ? `Offline · ${pendingSyncCount} local`
+                        : 'Offline · Saved locally'
+                      : isSyncing
+                        ? 'Syncing...'
+                        : `${pendingSyncCount} pending`}
+                  </span>
+                </div>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                <span>
+                  {!isOnline
+                    ? 'You are offline. Changes are stored in local storage and will sync automatically when online.'
+                    : 'Syncing local changes to the database...'}
+                </span>
+              </TooltipContent>
+            </Tooltip>
+          )}
+
           {/* Integrated Pomodoro Quick Indicator */}
           <Tooltip>
             <TooltipTrigger asChild>
@@ -215,18 +255,11 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
                 <span>My Profile</span>
               </DropdownMenuItem>
               <DropdownMenuItem 
-                onSelect={() => setTimeout(() => { setProfileModalTab('community'); setProfileModalOpen(true); }, 0)}
-                className="cursor-pointer text-xs rounded-lg py-1.5 flex items-center gap-2"
-              >
-                <Users className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>Community Progress</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem 
                 onSelect={() => setTimeout(() => { setProfileModalTab('share'); setProfileModalOpen(true); }, 0)}
                 className="cursor-pointer text-xs rounded-lg py-1.5 flex items-center gap-2"
               >
                 <Share2 className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>Admin Share Topics</span>
+                <span>Share with Friends</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator className="my-1" />
               <DropdownMenuItem 

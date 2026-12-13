@@ -82,6 +82,8 @@ interface NotesContextType {
   updateTodo: (todoId: string, data: TodoUpdate) => Promise<void>;
   deleteTodo: (todoId: string) => Promise<void>;
   isOnline: boolean;
+  pendingSyncCount: number;
+  isSyncing: boolean;
 }
 
 const NotesContext = createContext<NotesContextType | undefined>(undefined);
@@ -184,6 +186,17 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
   const { toast } = useToast();
   
   const [isOnline, setIsOnline] = useState(true);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const refreshPendingSyncCount = useCallback(async () => {
+    try {
+      const queue = await getSyncQueue();
+      setPendingSyncCount(queue.length);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const studyStats = useStudyStats();
 
@@ -198,23 +211,34 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     }
     
     const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+    const handleOffline = () => {
+      setIsOnline(false);
+      toast({
+        title: 'You are offline',
+        description: 'Changes are saved locally and will sync automatically when you are back online.',
+      });
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    refreshPendingSyncCount();
     
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [refreshPendingSyncCount, toast]);
   
   const syncOfflineChanges = useCallback(async () => {
   if (!user || !firestore) return;
 
   const tasks = await getSyncQueue();
-  if (!tasks || tasks.length === 0) return;
+  if (!tasks || tasks.length === 0) {
+    setPendingSyncCount(0);
+    return;
+  }
 
+  setIsSyncing(true);
   console.log(`Syncing ${tasks.length} offline changes...`);
   toast({ title: 'Syncing Data...', description: `Syncing ${tasks.length} offline changes.` });
 
@@ -268,6 +292,16 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
         } else if (task.action === 'delete') {
           batch.delete(noteRef);
         }
+      } else if (task.type === 'todo') {
+        const todoId = payload.id;
+        const todoRef = doc(firestore, 'users', user.uid, 'todos', todoId);
+        if (task.action === 'add' || task.action === 'update') {
+          const payloadForDoc = { ...payload };
+          delete payloadForDoc.id;
+          batch.set(todoRef, removeUndefined(payloadForDoc), { merge: true });
+        } else if (task.action === 'delete') {
+          batch.delete(todoRef);
+        }
       } else {
         // unknown task type: remove it
         console.warn('Unknown sync task type, deleting:', task);
@@ -297,14 +331,17 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     for (const id of tasksToRemove) {
       try { await deleteSyncTask(id); } catch (e) { console.error('deleteSyncTask after commit failed for', id, e); }
     }
-    toast({ title: 'Sync Complete!', description: 'Your data is up to date.' });
+    await refreshPendingSyncCount();
+    toast({ title: 'Sync Complete!', description: 'Your local changes have been saved to the database.' });
     console.log('Offline changes synced successfully.');
   } catch (error) {
     console.error('Error syncing offline changes: ', error);
     toast({ variant: 'destructive', title: 'Sync Failed', description: 'Could not sync all offline changes.' });
     // don't delete tasks here: we want to retry later for transient permission/network errors
+  } finally {
+    setIsSyncing(false);
   }
-}, [user, firestore, toast]);
+}, [user, firestore, toast, refreshPendingSyncCount]);
 
   useEffect(() => {
     if (isOnline) {
@@ -465,10 +502,54 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
 
   }, [user, activeTopicId, notesCollectionRef, isOnline]);
 
-  // Todo listener
+  // Background pre-cache: when logged in & online, slowly cache all topics' notes in IndexedDB for offline use
   useEffect(() => {
-    if (!user || !isOnline || !todosRef) {
+    if (!user || !isOnline || !firestore || topics.length === 0) return;
+    let cancelled = false;
+
+    const prefetchAllTopics = async () => {
+      for (const topic of topics) {
+        if (cancelled) return;
+        try {
+          const notesCol = collection(firestore, 'users', user.uid, 'topics', topic.id, 'notes');
+          const snap = await getDocs(notesCol);
+          if (cancelled) return;
+          for (const d of snap.docs) {
+            await setLocalNote({ ...d.data(), id: d.id, topicId: topic.id } as Note);
+          }
+        } catch {
+          // Ignore background prefetch errors
+        }
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    };
+
+    const timer = setTimeout(prefetchAllTopics, 1200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [user, isOnline, firestore, topics]);
+
+  // Todo listener with localStorage cache
+  useEffect(() => {
+    if (!user) {
       setTodos([]);
+      setTodosLoading(false);
+      return;
+    }
+
+    const cacheKey = `codenote_todos_${user.uid}`;
+
+    if (!isOnline || !todosRef) {
+      try {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+          setTodos(JSON.parse(cached));
+        }
+      } catch {
+        // ignore
+      }
       setTodosLoading(false);
       return;
     }
@@ -487,6 +568,11 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
             } as Todo;
         });
         setTodos(fetchedTodos);
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(fetchedTodos));
+        } catch {
+          // ignore quota errors
+        }
         setTodosLoading(false);
     }, (error) => {
         if (user) {
@@ -523,6 +609,8 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
         });
     } else {
         await addSyncTask({ type: 'topic', action: 'add', payload: {id: topicId, ...finalPayload} });
+        await refreshPendingSyncCount();
+        toast({ title: 'Saved locally (Offline)', description: 'Topic stored locally and will sync when online.' });
     }
   };
 
@@ -626,6 +714,8 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
             });
     } else {
         await addSyncTask({ type: 'note', action: 'add', payload: {id: noteId, ...finalPayload} });
+        await refreshPendingSyncCount();
+        toast({ title: 'Saved locally (Offline)', description: 'Item stored locally and will sync when online.' });
     }
   };
   
@@ -683,11 +773,17 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     const overNote = overId ? notes.find(n => n.id === overId) : null;
     if (!activeNote || activeNote.id === overId) return;
 
-    const newParentId = overNote ? (overNote.type !== 'folder' ? overNote.parentId : overId) : null;
-    const siblings = notes.filter(n => (n.parentId || null) === newParentId && n.id !== activeId);
+    const newParentId = overNote
+      ? (overNote.type === 'folder' && (activeNote.parentId || null) !== (overNote.parentId || null)
+          ? overId
+          : (overNote.parentId || null))
+      : null;
+    const siblings = notes
+      .filter(n => (n.parentId || null) === newParentId && n.id !== activeId)
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     let newOrder = siblings.length;
 
-    if (overNote && overNote.type !== 'folder' && (overNote.parentId || null) === newParentId) {
+    if (overNote && (overNote.parentId || null) === newParentId) {
         const overIndex = siblings.findIndex(n => n.id === overId);
         newOrder = overIndex !== -1 ? overIndex : siblings.length;
     }
@@ -801,14 +897,16 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     }
   }, [activeNote, isDirty, dirtyNoteContent, updateNote, studyStats, toast]);
 
-  // To-Do Methods - These will not have offline support for now to keep the change focused.
+  // To-Do Methods with offline localStorage + sync queue support
   const addTodo = async (todo: TodoCreate) => {
-    if (!todosRef || !user) return;
+    if (!user) return;
+    const newDocRef = todosRef ? doc(todosRef) : null;
+    const todoId = newDocRef ? newDocRef.id : `local_todo_${Date.now()}`;
     const newTodoData: any = {
         content: todo.content,
         userId: user.uid,
         isCompleted: false,
-        createdAt: serverTimestamp(),
+        createdAt: isOnline ? serverTimestamp() : Timestamp.now(),
         completedAt: null
     };
 
@@ -816,40 +914,66 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
         newTodoData.dueDate = todo.dueDate;
     }
 
-    addDoc(todosRef, newTodoData).catch(() => {
-        errorEmitter.emit('permission-error', new FirestorePermissionError({
-            path: todosRef.path,
-            operation: 'create',
-            requestResourceData: newTodoData,
-        }));
-    });
+    if (isOnline && newDocRef) {
+      setDoc(newDocRef, newTodoData).catch(() => {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: newDocRef.path,
+              operation: 'create',
+              requestResourceData: newTodoData,
+          }));
+      });
+    } else {
+      const localTodo = { ...newTodoData, id: todoId } as Todo;
+      const updated = [localTodo, ...todos];
+      setTodos(updated);
+      try { localStorage.setItem(`codenote_todos_${user.uid}`, JSON.stringify(updated)); } catch {}
+      await addSyncTask({ type: 'todo', action: 'add', payload: { id: todoId, ...newTodoData } });
+      await refreshPendingSyncCount();
+      toast({ title: 'Saved locally (Offline)', description: 'Task stored locally and will sync when online.' });
+    }
   };
 
   const updateTodo = async (todoId: string, data: TodoUpdate) => {
-      if (!todosRef) return;
-      const todoDocRef = doc(todosRef, todoId);
+      if (!user) return;
       const finalData: any = { ...data };
       if (data.isCompleted !== undefined) {
-          finalData.completedAt = data.isCompleted ? serverTimestamp() : null;
+          finalData.completedAt = data.isCompleted ? (isOnline ? serverTimestamp() : Timestamp.now()) : null;
       }
-      updateDoc(todoDocRef, finalData).catch(() => {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: todoDocRef.path,
-              operation: 'update',
-              requestResourceData: finalData,
-          }));
-      });
+      if (isOnline && todosRef) {
+        const todoDocRef = doc(todosRef, todoId);
+        updateDoc(todoDocRef, finalData).catch(() => {
+            errorEmitter.emit('permission-error', new FirestorePermissionError({
+                path: todoDocRef.path,
+                operation: 'update',
+                requestResourceData: finalData,
+            }));
+        });
+      } else {
+        const updated = todos.map((t) => (t.id === todoId ? { ...t, ...finalData } : t));
+        setTodos(updated);
+        try { localStorage.setItem(`codenote_todos_${user.uid}`, JSON.stringify(updated)); } catch {}
+        await addSyncTask({ type: 'todo', action: 'update', payload: { id: todoId, userId: user.uid, ...finalData } });
+        await refreshPendingSyncCount();
+      }
   };
 
   const deleteTodo = async (todoId: string) => {
-      if (!todosRef) return;
-      const todoDocRef = doc(todosRef, todoId);
-      deleteDoc(todoDocRef).catch(() => {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: todoDocRef.path,
-              operation: 'delete',
-          }));
-      });
+      if (!user) return;
+      if (isOnline && todosRef) {
+        const todoDocRef = doc(todosRef, todoId);
+        deleteDoc(todoDocRef).catch(() => {
+            errorEmitter.emit('permission-error', new FirestorePermissionError({
+                path: todoDocRef.path,
+                operation: 'delete',
+            }));
+        });
+      } else {
+        const updated = todos.filter((t) => t.id !== todoId);
+        setTodos(updated);
+        try { localStorage.setItem(`codenote_todos_${user.uid}`, JSON.stringify(updated)); } catch {}
+        await addSyncTask({ type: 'todo', action: 'delete', payload: { id: todoId, userId: user.uid } });
+        await refreshPendingSyncCount();
+      }
   };
 
   const value: NotesContextType = {
@@ -887,6 +1011,8 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     updateTodo,
     deleteTodo,
     isOnline,
+    pendingSyncCount,
+    isSyncing,
   };
 
   return <NotesContext.Provider value={value}>{children}</NotesContext.Provider>;

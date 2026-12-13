@@ -6,6 +6,7 @@ import { FirebaseProvider } from "@/firebase/provider";
 import { AuthProvider } from "@/context/AuthContext";
 import { NotesProvider } from "@/context/NotesContext";
 import { UIProvider } from "@/context/UIContext";
+import { SplashLogoOverlay } from "./SplashLogoOverlay";
 
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { getFirestore, Firestore } from "firebase/firestore";
@@ -43,6 +44,7 @@ export function ClientProviders({ children }: { children: React.ReactNode }) {
       <AuthProvider>
         <UIProvider>
             <NotesProvider>
+            <SplashLogoOverlay />
             {children}
             </NotesProvider>
         </UIProvider>
