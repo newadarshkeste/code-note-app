@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { verifyAdminCredentials } from '@/app/actions';
 import { Button } from './ui/button';
 import { CodeNoteLogo } from './CodeNoteLogo';
 import { Input } from './ui/input';
@@ -81,7 +82,10 @@ function ForgotPasswordDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpe
 
 export function LoginPage() {
   const { loginWithGoogle, signInWithEmail, signUpWithEmail, loading } = useAuth();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'admin'>('signin');
+  const [adminUsername, setAdminUsername] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminVerified, setAdminVerified] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -185,7 +189,7 @@ export function LoginPage() {
           </div>
 
           {/* Mode Switcher Tabs */}
-          <div className="grid grid-cols-2 p-1 mb-6 rounded-lg bg-muted/60 border border-border/70 text-xs font-medium">
+          <div className="grid grid-cols-3 p-1 mb-6 rounded-lg bg-muted/60 border border-border/70 text-xs font-medium">
             <button
               type="button"
               onClick={() => setMode('signin')}
@@ -208,7 +212,88 @@ export function LoginPage() {
             >
               Sign Up
             </button>
+            <button
+              type="button"
+              onClick={() => setMode('admin')}
+              className={`py-2 rounded-md transition-all ${
+                mode === 'admin'
+                  ? 'bg-background text-foreground shadow-xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Admin Access
+            </button>
           </div>
+
+          {mode === 'admin' ? (
+            <div className="space-y-4">
+              {adminVerified ? (
+                <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 space-y-3 text-center">
+                  <p className="text-xs font-semibold text-emerald-500">
+                    Admin credentials verified!
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Click below to enter your workspace with Admin access enabled.
+                  </p>
+                  <Button
+                    type="button"
+                    onClick={loginWithGoogle}
+                    className="w-full h-10 text-sm font-medium"
+                  >
+                    Continue with Google (Admin)
+                  </Button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const res = await verifyAdminCredentials(adminUsername, adminPassword);
+                    if (res.success) {
+                      try { sessionStorage.setItem('codenote_is_admin', 'true'); } catch {}
+                      setAdminVerified(true);
+                      await loginWithGoogle();
+                    } else {
+                      alert(res.error || 'Invalid admin credentials.');
+                    }
+                  }}
+                  className="space-y-4"
+                >
+                  <div className="space-y-1.5">
+                    <Label htmlFor="admin-user" className="text-xs font-medium text-foreground">
+                      Admin Username
+                    </Label>
+                    <Input
+                      id="admin-user"
+                      type="text"
+                      placeholder="Enter admin username"
+                      required
+                      value={adminUsername}
+                      onChange={(e) => setAdminUsername(e.target.value)}
+                      className="h-10 rounded-lg text-sm bg-background border-border"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="admin-pass" className="text-xs font-medium text-foreground">
+                      Admin Password
+                    </Label>
+                    <Input
+                      id="admin-pass"
+                      type="password"
+                      placeholder="Enter admin password"
+                      required
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      className="h-10 rounded-lg text-sm bg-background border-border"
+                    />
+                  </div>
+                  <Button type="submit" className="w-full h-10 text-sm font-semibold">
+                    Verify Admin Access
+                  </Button>
+                </form>
+              )}
+            </div>
+          ) : (
+            <>
 
           {/* Social Auth */}
           <Button
@@ -306,6 +391,8 @@ export function LoginPage() {
               {mode === 'signin' ? 'Sign In' : 'Create Account'}
             </Button>
           </form>
+            </>
+          )}
 
           {/* Footer note */}
           <p className="mt-6 text-center text-xs text-muted-foreground leading-relaxed">

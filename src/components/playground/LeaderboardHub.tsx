@@ -3,10 +3,12 @@
 import React, { useState, useEffect } from 'react';
 import { DsaMotivationTracker } from '@/components/DsaMotivationTracker';
 import { useFirestore } from '@/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { useAuth } from '@/context/AuthContext';
+import { useNotes } from '@/context/NotesContext';
+import { collection, onSnapshot } from 'firebase/firestore';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Trophy, Flame, Crown, Users } from 'lucide-react';
+import { Trophy, Flame, Crown, Users, Folder } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface LeaderboardEntry {
@@ -16,28 +18,56 @@ interface LeaderboardEntry {
   bio: string;
   totalSolved: number;
   streak: number;
+  topicsCount?: number;
 }
 
 export function LeaderboardHub() {
   const firestore = useFirestore();
+  const { user } = useAuth();
+  const { topics } = useNotes();
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem('codenote_community_progress');
-      if (raw) setEntries(JSON.parse(raw));
-    } catch {}
+    const loadLocal = () => {
+      try {
+        const raw = localStorage.getItem('codenote_community_progress');
+        if (raw) setEntries(JSON.parse(raw));
+      } catch {}
+    };
+    loadLocal();
 
     if (!firestore) return;
-    getDocs(collection(firestore, 'communityProgress'))
-      .then((snap) => {
-        const list = snap.docs.map((d) => d.data() as LeaderboardEntry);
-        if (list.length > 0) setEntries(list);
-      })
-      .catch(() => {});
+    const unsub = onSnapshot(collection(firestore, 'communityProgress'), (snap) => {
+      const list = snap.docs.map((d) => d.data() as LeaderboardEntry);
+      if (list.length > 0) setEntries(list);
+    });
+    return () => unsub();
   }, [firestore]);
 
-  const sorted = [...entries].sort((a, b) => b.totalSolved - a.totalSolved);
+  // Ensure current signed-in user's live solved count & topics count are always reflected
+  const mergedEntries = React.useMemo(() => {
+    if (!user) return entries;
+    let localSolved = 0;
+    try {
+      const rawLog = localStorage.getItem(`codenote_dsa_log_${user.uid}`);
+      if (rawLog) localSolved = JSON.parse(rawLog).length;
+    } catch {}
+
+    const existing = entries.find((e) => e.uid === user.uid);
+    const currentEntry: LeaderboardEntry = {
+      uid: user.uid,
+      displayName: existing?.displayName || user.displayName || user.email?.split('@')[0] || 'You',
+      targetRole: existing?.targetRole || 'Learner',
+      bio: existing?.bio || '',
+      totalSolved: Math.max(localSolved, existing?.totalSolved || 0),
+      streak: existing?.streak || (localSolved > 0 ? 1 : 0),
+      topicsCount: topics.length,
+    };
+
+    return [currentEntry, ...entries.filter((e) => e.uid !== user.uid)];
+  }, [entries, user, topics.length]);
+
+  const sorted = [...mergedEntries].sort((a, b) => b.totalSolved - a.totalSolved);
   const topSolver = sorted[0] || null;
 
   return (
@@ -127,6 +157,12 @@ export function LeaderboardHub() {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      {entry.topicsCount !== undefined && (
+                        <Badge variant="outline" className="text-xs font-mono gap-1">
+                          <Folder className="h-3 w-3 text-primary" />
+                          {entry.topicsCount}
+                        </Badge>
+                      )}
                       <Badge variant="secondary" className="text-xs font-mono gap-1">
                         <Trophy className="h-3 w-3 text-amber-500" />
                         {entry.totalSolved}

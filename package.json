@@ -2,8 +2,10 @@
   "name": "nextn",
   "version": "0.1.0",
   "private": true,
+  "main": "electron/main.js",
   "scripts": {
     "dev": "next dev -p 9002",
+    "electron:dev": "electron .",
     "genkit:dev": "genkit start -- tsx src/ai/dev.ts",
     "genkit:watch": "genkit start -- tsx --watch src/ai/dev.ts",
     "build": "next build",
@@ -53,6 +55,7 @@
     "@tiptap/extension-underline": "^2.7.0",
     "@tiptap/pm": "^2.7.0",
     "@tiptap/react": "^2.7.0",
+    "@tiptap/starter-kit": "^2.7.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
@@ -76,14 +79,14 @@
     "recharts": "^2.15.1",
     "tailwind-merge": "^3.0.1",
     "tailwindcss-animate": "^1.0.7",
-    "zod": "^3.24.2",
-    "@tiptap/starter-kit": "^2.7.0"
+    "zod": "^3.24.2"
   },
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.13",
     "@types/node": "^20.12.7",
     "@types/react": "^18.2.79",
     "@types/react-dom": "^18.2.25",
+    "electron": "^45.7.0",
     "genkit-cli": "^1.20.0",
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.1",

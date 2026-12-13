@@ -51,6 +51,16 @@ export interface UserProfileData {
   linkedinUrl: string;
 }
 
+interface SharedNotePayload {
+  origId: string;
+  origParentId: string | null;
+  title: string;
+  type: 'code' | 'text' | 'folder';
+  content: string;
+  language?: string;
+  order: number;
+}
+
 interface SharedTopicEntry {
   id: string;
   topicName: string;
@@ -58,6 +68,7 @@ interface SharedTopicEntry {
   senderUid?: string;
   targetUid?: string;
   targetEmail?: string;
+  notes?: SharedNotePayload[];
 }
 
 interface AdminUserEntry {
@@ -207,6 +218,28 @@ export function ProfileAndCommunityModal({
     const recipient = friendIdOrEmail.trim();
     if (!topic || !user || !recipient) return;
 
+    // Fetch all notes/folders inside the selected topic so the full content is shared
+    let bundledNotes: SharedNotePayload[] = [];
+    if (firestore) {
+      try {
+        const notesSnap = await getDocs(
+          collection(firestore, 'users', user.uid, 'topics', topic.id, 'notes')
+        );
+        bundledNotes = notesSnap.docs.map((d) => {
+          const data = d.data();
+          return {
+            origId: d.id,
+            origParentId: data.parentId || null,
+            title: data.title || 'Untitled',
+            type: data.type || 'text',
+            content: data.content || '',
+            language: data.language,
+            order: data.order ?? 0,
+          };
+        });
+      } catch {}
+    }
+
     const isEmail = recipient.includes('@');
     const newShared: SharedTopicEntry = {
       id: `shared_${Date.now()}`,
@@ -215,6 +248,7 @@ export function ProfileAndCommunityModal({
       senderUid: user.uid,
       targetUid: isEmail ? undefined : recipient,
       targetEmail: isEmail ? recipient : undefined,
+      notes: bundledNotes,
     };
 
     const next = [newShared, ...sharedTopics];
@@ -230,6 +264,7 @@ export function ProfileAndCommunityModal({
         senderUid: user.uid,
         targetUid: newShared.targetUid || null,
         targetEmail: newShared.targetEmail || null,
+        notes: bundledNotes,
         createdAt: serverTimestamp(),
       }).catch(() => {});
     }
@@ -237,16 +272,60 @@ export function ProfileAndCommunityModal({
     setFriendIdOrEmail('');
     toast({
       title: 'Topic Sent!',
-      description: `"${topic.name}" was sent to ${recipient}.`,
+      description: `"${topic.name}" (${bundledNotes.length} items) was sent to ${recipient}.`,
     });
   };
 
-  const handleImportSharedTopic = async (topicName: string) => {
-    await addTopic(topicName);
-    toast({
-      title: 'Topic Imported',
-      description: `"${topicName}" has been added to your notebook.`,
-    });
+  const handleImportSharedTopic = async (shared: SharedTopicEntry) => {
+    if (!user) return;
+    if (!firestore) {
+      await addTopic(shared.topicName);
+      toast({ title: 'Topic Imported', description: `"${shared.topicName}" added.` });
+      return;
+    }
+
+    try {
+      // Create the new topic in recipient's Firestore
+      const topicRef = doc(collection(firestore, 'users', user.uid, 'topics'));
+      await setDoc(topicRef, {
+        name: shared.topicName,
+        userId: user.uid,
+        createdAt: serverTimestamp(),
+      });
+
+      // Recreate all bundled notes/folders preserving parentId hierarchy
+      const notesList = shared.notes || [];
+      const idMap = new Map<string, string>();
+      const notesCol = collection(firestore, 'users', user.uid, 'topics', topicRef.id, 'notes');
+
+      for (const n of notesList) {
+        idMap.set(n.origId, doc(notesCol).id);
+      }
+
+      for (const n of notesList) {
+        const newId = idMap.get(n.origId)!;
+        const newParentId = n.origParentId ? idMap.get(n.origParentId) || null : null;
+        await setDoc(doc(notesCol, newId), {
+          topicId: topicRef.id,
+          userId: user.uid,
+          title: n.title,
+          type: n.type,
+          content: n.content,
+          language: n.language || null,
+          parentId: newParentId,
+          order: n.order,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      toast({
+        title: 'Topic Imported!',
+        description: `"${shared.topicName}" with ${notesList.length} items has been added to your notebook.`,
+      });
+    } catch {
+      toast({ variant: 'destructive', title: 'Import failed', description: 'Could not import shared topic.' });
+    }
   };
 
   const handleAdminLogin = async () => {
@@ -314,17 +393,19 @@ export function ProfileAndCommunityModal({
               <Share2 className="h-3.5 w-3.5" />
               <span>Share with Friends</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setTab('admin')}
-              className={cn(
-                'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all',
-                tab === 'admin' ? 'bg-primary text-primary-foreground' : 'bg-muted/60 text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Admin</span>
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setTab('admin')}
+                className={cn(
+                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all',
+                  tab === 'admin' ? 'bg-primary text-primary-foreground' : 'bg-muted/60 text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Admin</span>
+              </button>
+            )}
           </div>
         </DialogHeader>
 
@@ -476,11 +557,11 @@ export function ProfileAndCommunityModal({
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => handleImportSharedTopic(st.topicName)}
+                          onClick={() => handleImportSharedTopic(st)}
                           className="h-7 px-2.5 text-xs gap-1"
                         >
                           <Download className="h-3 w-3" />
-                          <span>Import</span>
+                          <span>Import ({st.notes?.length || 0})</span>
                         </Button>
                       </div>
                     ))}

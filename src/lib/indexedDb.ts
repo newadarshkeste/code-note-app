@@ -12,7 +12,7 @@ const SYNC_QUEUE_STORE = 'sync-queue';
 
 export interface SyncTask {
   id?: number;
-  type: 'topic' | 'note';
+  type: 'topic' | 'note' | 'todo';
   action: 'add' | 'update' | 'delete';
   payload: any;
   timestamp: number;

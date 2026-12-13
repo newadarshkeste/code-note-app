@@ -309,3 +309,9 @@ body,
 #__next {
   height: 100%;
 }
+
+/* Hide Microsoft Edge's built-in password reveal/clear icons so only our custom toggle shows */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
