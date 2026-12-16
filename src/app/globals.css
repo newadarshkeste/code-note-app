@@ -24,7 +24,7 @@
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
     --ring: 222.2 84% 49.4%;
-    --radius: 0.5rem;
+    --radius: 0.875rem;
   }
 
   .dark {
@@ -314,4 +314,9 @@ body,
 input::-ms-reveal,
 input::-ms-clear {
   display: none;
+}
+
+/* Prevent Radix UI Dialog/DropdownMenu from leaving body unclickable */
+body[style*="pointer-events: none"] {
+  pointer-events: auto !important;
 }

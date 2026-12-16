@@ -152,8 +152,16 @@ export function DsaMotivationTracker() {
           try { localStorage.setItem(colorKey, JSON.stringify(data.dsaColorRules)); } catch {}
         }
       }
+    }, () => {
+      // Ignore transient Firestore watch-stream errors
     });
-    return () => unsub();
+    return () => {
+      try {
+        unsub();
+      } catch {
+        // Ignore Firestore internal assertion on cleanup
+      }
+    };
   }, [user, firestore]);
 
   const saveProblems = (next: SolvedProblem[]) => {
@@ -305,14 +313,45 @@ export function DsaMotivationTracker() {
     }
   }, [user, firestore, totalSolved, calendarStreak]);
 
-  // Target progress calculation
-  const periodSolvedCount = useMemo(() => {
-    const now = new Date();
-    const cutoff = new Date();
-    cutoff.setDate(now.getDate() - (target.period === 'weekly' ? 7 : 30));
-    const cutoffTime = cutoff.getTime();
-    return problems.filter((p) => p.createdAt >= cutoffTime).length;
-  }, [problems, target.period]);
+  const [showPeriodList, setShowPeriodList] = useState<'none' | 'thisWeek' | 'lastWeek' | 'thisMonth'>('none');
+
+  // Calendar-aligned Weekly (Monday reset) & Monthly (1st of month reset) breakdown anchored to selectedDate
+  const periodStats = useMemo(() => {
+    const [sy, sm, sd] = selectedDate.split('-').map(Number);
+    const anchor = new Date(sy, (sm || 1) - 1, sd || 1);
+    const dayOfWeek = anchor.getDay(); // 0 = Sun, 1 = Mon, ...
+    const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+
+    const thisWeekStart = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - diffToMonday);
+    const thisWeekEnd = new Date(thisWeekStart.getFullYear(), thisWeekStart.getMonth(), thisWeekStart.getDate() + 6);
+    const lastWeekStart = new Date(thisWeekStart.getFullYear(), thisWeekStart.getMonth(), thisWeekStart.getDate() - 7);
+    const lastWeekEnd = new Date(thisWeekStart.getFullYear(), thisWeekStart.getMonth(), thisWeekStart.getDate() - 1);
+
+    const thisWeekStartStr = formatDateYMD(thisWeekStart);
+    const thisWeekEndStr = formatDateYMD(thisWeekEnd);
+    const lastWeekStartStr = formatDateYMD(lastWeekStart);
+    const lastWeekEndStr = formatDateYMD(lastWeekEnd);
+
+    const thisMonthPrefix = `${anchor.getFullYear()}-${String(anchor.getMonth() + 1).padStart(2, '0')}`;
+    const lastMonthDate = new Date(anchor.getFullYear(), anchor.getMonth() - 1, 1);
+    const lastMonthPrefix = `${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}`;
+
+    const thisWeek = problems.filter((p) => p.date >= thisWeekStartStr && p.date <= thisWeekEndStr);
+    const lastWeek = problems.filter((p) => p.date >= lastWeekStartStr && p.date <= lastWeekEndStr);
+    const thisMonth = problems.filter((p) => p.date.startsWith(thisMonthPrefix));
+    const lastMonth = problems.filter((p) => p.date.startsWith(lastMonthPrefix));
+
+    const fmtShort = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const weekLabel = `${fmtShort(thisWeekStart)} – ${fmtShort(thisWeekEnd)}`;
+    const monthLabel = anchor.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+
+    return { thisWeek, lastWeek, thisMonth, lastMonth, weekLabel, monthLabel };
+  }, [problems, selectedDate]);
+
+  // Target progress calculation (resets every Monday for weekly, 1st of month for monthly)
+  const periodSolvedCount = target.period === 'weekly'
+    ? periodStats.thisWeek.length
+    : periodStats.thisMonth.length;
 
   const targetPercent = Math.min(100, Math.round((periodSolvedCount / Math.max(1, target.count)) * 100));
   const targetAchieved = periodSolvedCount >= target.count;
@@ -490,6 +529,9 @@ export function DsaMotivationTracker() {
           <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
             <Target className="h-3.5 w-3.5 text-primary" />
             <span>{target.period === 'weekly' ? 'Weekly' : 'Monthly'} Target</span>
+            <span className="text-[10px] font-normal text-muted-foreground">
+              ({target.period === 'weekly' ? periodStats.weekLabel : periodStats.monthLabel})
+            </span>
           </div>
           <Button
             variant="ghost"
@@ -557,6 +599,77 @@ export function DsaMotivationTracker() {
               <div className="flex items-center gap-1.5 text-[11px] text-emerald-500 font-medium pt-0.5">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Target achieved! Keep going!</span>
+              </div>
+            )}
+
+            {/* Weekly (Mon–Sun) & Monthly breakdown + clickable solved list */}
+            <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-border/50 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setShowPeriodList((v) => (v === 'thisWeek' ? 'none' : 'thisWeek'))}
+                className={cn(
+                  'px-2 py-1 rounded-md text-left transition-colors border',
+                  showPeriodList === 'thisWeek'
+                    ? 'bg-primary/10 border-primary/30 text-primary font-medium'
+                    : 'bg-muted/30 border-transparent hover:bg-muted/60 text-muted-foreground'
+                )}
+              >
+                <div className="text-[10px] opacity-80">This Week</div>
+                <div className="font-semibold text-foreground">{periodStats.thisWeek.length} solved</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPeriodList((v) => (v === 'lastWeek' ? 'none' : 'lastWeek'))}
+                className={cn(
+                  'px-2 py-1 rounded-md text-left transition-colors border',
+                  showPeriodList === 'lastWeek'
+                    ? 'bg-primary/10 border-primary/30 text-primary font-medium'
+                    : 'bg-muted/30 border-transparent hover:bg-muted/60 text-muted-foreground'
+                )}
+              >
+                <div className="text-[10px] opacity-80">Last Week</div>
+                <div className="font-semibold text-foreground">{periodStats.lastWeek.length} solved</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPeriodList((v) => (v === 'thisMonth' ? 'none' : 'thisMonth'))}
+                className={cn(
+                  'px-2 py-1 rounded-md text-left transition-colors border',
+                  showPeriodList === 'thisMonth'
+                    ? 'bg-primary/10 border-primary/30 text-primary font-medium'
+                    : 'bg-muted/30 border-transparent hover:bg-muted/60 text-muted-foreground'
+                )}
+              >
+                <div className="text-[10px] opacity-80">This Month</div>
+                <div className="font-semibold text-foreground">{periodStats.thisMonth.length} solved</div>
+              </button>
+            </div>
+
+            {showPeriodList !== 'none' && (
+              <div className="mt-2 pt-2 border-t border-border/50 max-h-36 overflow-y-auto space-y-1">
+                {(showPeriodList === 'thisWeek'
+                  ? periodStats.thisWeek
+                  : showPeriodList === 'lastWeek'
+                    ? periodStats.lastWeek
+                    : periodStats.thisMonth
+                ).length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground py-1">No problems logged in this period.</p>
+                ) : (
+                  (showPeriodList === 'thisWeek'
+                    ? periodStats.thisWeek
+                    : showPeriodList === 'lastWeek'
+                      ? periodStats.lastWeek
+                      : periodStats.thisMonth
+                  ).map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between text-[11px] px-2 py-1 rounded bg-muted/30"
+                    >
+                      <span className="truncate font-medium text-foreground">{p.name}</span>
+                      <span className="text-[10px] text-muted-foreground shrink-0 ml-2">{p.date}</span>
+                    </div>
+                  ))
+                )}
               </div>
             )}
           </>

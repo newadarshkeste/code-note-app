@@ -108,7 +108,7 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
             <Tooltip>
               <TooltipTrigger asChild>
                 <div
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
                     !isOnline
                       ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
                       : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30'
@@ -146,7 +146,7 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
               <button
                 type="button"
                 onClick={showStudyTools}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-all ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition-all ${
                   pomodoro.isActive
                     ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 font-semibold animate-pulse'
                     : 'bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground border-border'
@@ -166,7 +166,7 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
           {streak.current > 0 && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <div className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20">
+                <div className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20">
                   <Flame className="h-3.5 w-3.5" />
                   <span>{streak.current}d</span>
                 </div>
@@ -194,6 +194,42 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
               <span>Generate AI Quiz from notes</span>
             </TooltipContent>
           </Tooltip>
+
+          {/* Free AI Browser Quick Launcher */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-primary" />
+                <span className="hidden sm:inline">AI</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-40 rounded-xl p-1 text-xs">
+              <DropdownMenuLabel className="text-[11px] text-muted-foreground font-normal px-2 py-1">
+                Open Free AI Window
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {[
+                { name: 'ChatGPT', url: 'https://chatgpt.com/' },
+                { name: 'Gemini', url: 'https://gemini.google.com/' },
+                { name: 'LMArena', url: 'https://lmarena.ai/' },
+                { name: 'Claude', url: 'https://claude.ai/' },
+              ].map((site) => (
+                <DropdownMenuItem
+                  key={site.name}
+                  onClick={() =>
+                    window.open(site.url, 'CodeNoteAIBrowser', 'width=480,height=720,resizable=yes,scrollbars=yes')
+                  }
+                  className="cursor-pointer rounded-lg"
+                >
+                  {site.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           {/* Leaderboard trigger */}
           <Tooltip>

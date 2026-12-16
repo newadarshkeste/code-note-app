@@ -101,7 +101,7 @@ function NoteRowActions({
         <DropdownMenuItem
           onClick={(e) => {
             e.stopPropagation();
-            onRename(note);
+            setTimeout(() => onRename(note), 0);
           }}
           className="gap-2 cursor-pointer py-1.5"
         >
@@ -111,7 +111,7 @@ function NoteRowActions({
         <DropdownMenuItem
           onClick={(e) => {
             e.stopPropagation();
-            onAddChild(note.id);
+            setTimeout(() => onAddChild(note.id), 0);
           }}
           className="gap-2 cursor-pointer py-1.5"
         >
@@ -375,6 +375,9 @@ export function NoteList() {
       setNewNoteType('code');
       setNewNoteParentId(null);
       setIsNoteDialogOpen(false);
+      setTimeout(() => {
+        document.body.style.pointerEvents = '';
+      }, 50);
       toast({
         title: "Note created",
         description: `"${newNoteTitle}" has been added.`,
@@ -555,7 +558,17 @@ export function NoteList() {
       </AlertDialog>
 
       {/* New Note / Folder Dialog */}
-      <Dialog open={isNoteDialogOpen} onOpenChange={setIsNoteDialogOpen}>
+      <Dialog
+        open={isNoteDialogOpen}
+        onOpenChange={(open) => {
+          setIsNoteDialogOpen(open);
+          if (!open) {
+            setTimeout(() => {
+              document.body.style.pointerEvents = '';
+            }, 50);
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-[420px] rounded-xl border-border bg-card">
           <DialogHeader className="text-left space-y-1">
             <DialogTitle className="text-base font-semibold tracking-tight">
