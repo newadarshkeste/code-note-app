@@ -22,10 +22,11 @@ import {
   Sparkles, 
   ChevronRight,
   ArrowLeft,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Wand2
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { CodeEditor } from '@/components/CodeEditor';
+import { CodeEditor, type CodeEditorHandle } from '@/components/CodeEditor';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
 import { Label } from './ui/label';
@@ -65,6 +66,7 @@ export function NoteDisplay({ isMobile = false }: NoteDisplayProps) {
   const { toast } = useToast();
 
   const [isRunning, setIsRunning] = useState(false);
+  const codeEditorRef = React.useRef<CodeEditorHandle>(null);
   const [output, setOutput] = useState('');
   const [isOutputOpen, setIsOutputOpen] = useState(false);
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
@@ -482,6 +484,23 @@ export function NoteDisplay({ isMobile = false }: NoteDisplayProps) {
                     <span>Open this code in the Array Visualizer</span>
                   </TooltipContent>
                 </Tooltip>
+
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      onClick={() => codeEditorRef.current?.formatDocument()}
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-2.5 text-xs rounded-md"
+                    >
+                      <Wand2 className="h-3.5 w-3.5" />
+                      <span className="ml-1.5 hidden md:inline">Format</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    <span>Format document (Shift+Alt+F)</span>
+                  </TooltipContent>
+                </Tooltip>
               </>
             )}
 
@@ -537,6 +556,7 @@ export function NoteDisplay({ isMobile = false }: NoteDisplayProps) {
             <div className="h-full flex flex-col">
               <div className="flex-grow min-h-0">
                 <CodeEditor
+                  ref={codeEditorRef}
                   key={activeNote.id}
                   value={dirtyNoteContent.content}
                   onChange={handleContentChange}

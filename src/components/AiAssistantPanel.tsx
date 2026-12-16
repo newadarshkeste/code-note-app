@@ -6,7 +6,7 @@ import { useNotes } from '@/context/NotesContext';
 import { getAiAssistantResponse } from '@/app/actions';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Sparkles, Loader2, User, Bot, Paperclip, XCircle, File as FileIcon, ImageIcon } from 'lucide-react';
+import { Sparkles, Loader2, User, Bot, Paperclip, XCircle, File as FileIcon, ImageIcon, ExternalLink } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from './ui/scroll-area';
 import { cn } from '@/lib/utils';
@@ -23,14 +23,40 @@ interface Attachment {
   dataUri: string;
 }
 
+const AI_SITES = [
+  { name: 'ChatGPT', url: 'https://chatgpt.com/' },
+  { name: 'Gemini', url: 'https://gemini.google.com/' },
+  { name: 'LMArena', url: 'https://lmarena.ai/' },
+  { name: 'Claude', url: 'https://claude.ai/' },
+];
+
+function openAiBrowserWindow(url: string) {
+  window.open(url, 'CodeNoteAIBrowser', 'width=480,height=720,resizable=yes,scrollbars=yes');
+}
+
 function AiAssistantWelcome() {
   return (
     <div className="flex flex-col items-center justify-center h-full text-center p-4">
       <Sparkles className="w-16 h-16 text-muted-foreground/50 mb-4" />
       <h2 className="text-xl font-headline font-semibold text-foreground">AI Assistant</h2>
       <p className="mt-2 text-sm text-muted-foreground">
-        I can help you write, debug, or explain your code. You can also ask me general questions.
+        I can help you write, debug, or explain your code, or open a free AI website in a compact window:
       </p>
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+        {AI_SITES.map((site) => (
+          <Button
+            key={site.name}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => openAiBrowserWindow(site.url)}
+            className="rounded-full text-xs gap-1.5"
+          >
+            <span>{site.name}</span>
+            <ExternalLink className="h-3 w-3 opacity-70" />
+          </Button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -152,6 +178,22 @@ export function AiAssistantPanel() {
   
   return (
     <div className="h-full flex flex-col bg-card/50 min-h-0 overflow-hidden">
+      <div className="px-3 py-2 border-b border-border/60 bg-background/60 flex flex-wrap items-center gap-1.5 shrink-0">
+        <span className="text-[11px] font-medium text-muted-foreground mr-1">Free AI:</span>
+        {AI_SITES.map((site) => (
+          <Button
+            key={site.name}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => openAiBrowserWindow(site.url)}
+            className="h-6 px-2 rounded-full text-[11px] gap-1"
+          >
+            <span>{site.name}</span>
+            <ExternalLink className="h-2.5 w-2.5 opacity-70" />
+          </Button>
+        ))}
+      </div>
       <div className="flex-1 flex flex-col min-h-0">
           <div className="flex flex-col h-full min-h-0">
             <ScrollArea className="flex-grow min-h-0" ref={scrollAreaRef}>

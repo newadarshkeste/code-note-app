@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useCallback, useState } from 'react';
-import { useEditor, EditorContent, Editor, BubbleMenu } from '@tiptap/react';
+import { useEditor, EditorContent, Editor, BubbleMenu, Extension } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Underline from '@tiptap/extension-underline';
@@ -38,6 +38,14 @@ import {
   Baseline,
   Brush, // New icon for drawing
   Table as TableIcon,
+  Undo2,
+  Redo2,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  AlignJustify,
+  Minus,
+  RemoveFormatting,
 } from 'lucide-react';
 import { Toggle } from './ui/toggle';
 import {
@@ -72,6 +80,41 @@ const ResizableImageExtension = TiptapImage.extend({
   },
   addNodeView() {
     return ReactNodeViewRenderer(ResizableImageNodeView)
+  },
+});
+
+const TextAlignExtension = Extension.create({
+  name: 'textAlign',
+  addOptions() {
+    return { types: ['heading', 'paragraph'] };
+  },
+  addGlobalAttributes() {
+    return [
+      {
+        types: this.options.types,
+        attributes: {
+          textAlign: {
+            default: 'left',
+            parseHTML: (element) => element.style.textAlign || 'left',
+            renderHTML: (attributes) => {
+              if (!attributes.textAlign || attributes.textAlign === 'left') return {};
+              return { style: `text-align: ${attributes.textAlign}` };
+            },
+          },
+        },
+      },
+    ];
+  },
+  addCommands() {
+    return {
+      setTextAlign:
+        (alignment: string) =>
+        ({ commands }: any) => {
+          return this.options.types.every((type: string) =>
+            commands.updateAttributes(type, { textAlign: alignment })
+          );
+        },
+    } as any;
   },
 });
 
@@ -168,6 +211,49 @@ const EditorToolbar = ({ editor }: { editor: Editor | null }) => {
   return (
     <>
       <div className="border-b p-2 flex flex-wrap items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => editor.chain().focus().undo().run()}
+          disabled={!editor.can().undo()}
+          title="Undo (Ctrl+Z)"
+          className="h-8 w-8 p-0"
+        >
+          <Undo2 className="h-4 w-4" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => editor.chain().focus().redo().run()}
+          disabled={!editor.can().redo()}
+          title="Redo (Ctrl+Y)"
+          className="h-8 w-8 p-0"
+        >
+          <Redo2 className="h-4 w-4" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => editor.chain().focus().setHorizontalRule().run()}
+          title="Insert Horizontal Divider"
+          className="h-8 w-8 p-0"
+        >
+          <Minus className="h-4 w-4" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}
+          title="Clear Formatting"
+          className="h-8 w-8 p-0"
+        >
+          <RemoveFormatting className="h-4 w-4" />
+        </Button>
+        <div className="w-px h-5 bg-border mx-1" />
        <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="h-9 px-2.5">
@@ -449,6 +535,12 @@ export function RichTextEditor({ value, onChange }: RichTextEditorProps) {
             </Toggle>
         </div>
       </BubbleMenu>
+      <div className="border-t border-border/60 px-3 py-1.5 text-[11px] text-muted-foreground flex items-center justify-between bg-muted/20">
+        <span>
+          {editor.getText().trim() ? editor.getText().trim().split(/\s+/).length : 0} words · {editor.getText().length} characters
+        </span>
+        <span>Rich Text Document</span>
+      </div>
     </div>
   );
 }

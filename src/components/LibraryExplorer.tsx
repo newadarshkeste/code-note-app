@@ -472,7 +472,24 @@ function NoteRow({
                 )}
               </div>
 
-              <ArrowRight className="h-3 w-3 text-muted-foreground/50 group-hover/sub:text-primary group-hover/sub:translate-x-0.5 transition-all shrink-0 ml-2" />
+              <div className="flex items-center gap-1 shrink-0 ml-2">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (window.confirm(`Delete "${sub.title}"?`)) {
+                      onDelete(sub.id);
+                    }
+                  }}
+                  className="h-6 w-6 opacity-0 group-hover/sub:opacity-100 text-muted-foreground hover:text-destructive transition-opacity"
+                  title={`Delete ${sub.title}`}
+                  aria-label={`Delete ${sub.title}`}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </Button>
+                <ArrowRight className="h-3 w-3 text-muted-foreground/50 group-hover/sub:text-primary group-hover/sub:translate-x-0.5 transition-all" />
+              </div>
             </div>
           ))}
         </div>

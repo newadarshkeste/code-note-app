@@ -1,134 +1,170 @@
 'use server';
 
-import { z } from 'zod';
+import { execFile } from 'child_process';
+import { mkdtemp, writeFile, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { promisify } from 'util';
 
-const SubmissionRequestSchema = z.object({
-  source_code: z.string(),
-  language_id: z.number(),
-  stdin: z.string().optional(),
-});
-type SubmissionRequest = z.infer<typeof SubmissionRequestSchema>;
+const execFileAsync = promisify(execFile);
 
-const SubmissionResponseSchema = z.object({
-  token: z.string(),
-});
-
-// This schema now allows all fields to be nullable, which is the key fix.
-// Judge0 returns null for fields like stdout when there is a compilation error.
-const SubmissionResultSchema = z.object({
-  stdout: z.string().nullable(),
-  stderr: z.string().nullable(),
-  compile_output: z.string().nullable(),
-  message: z.string().nullable(),
-  status: z.object({
-    id: z.number(),
-    description: z.string(),
-  }),
-});
-export type Judge0Result = z.infer<typeof SubmissionResultSchema>;
-
-const API_HOST = process.env.JUDGE0_API_HOST || 'judge0-ce.p.rapidapi.com';
-
-function getApiKey(): string {
-  return (
-    process.env.JUDGE0_API_KEY ||
-    process.env.NEXT_PUBLIC_JUDGE0_API_KEY ||
-    process.env.REACT_APP_JUDGE0_KEY ||
-    ''
-  );
+export interface Judge0Result {
+  stdout: string | null;
+  stderr: string | null;
+  compile_output: string | null;
+  message: string | null;
+  status: {
+    id: number;
+    description: string;
+  };
 }
 
-const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const TIMEOUT_MS = 10000;
 
-async function createSubmission(body: SubmissionRequest): Promise<string> {
-  const apiKey = getApiKey();
-  const response = await fetch(`https://${API_HOST}/submissions?base64_encoded=true&wait=false`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-RapidAPI-Host': API_HOST,
-      'X-RapidAPI-Key': apiKey,
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Judge0 API error (createSubmission): ${response.status} ${errorText}`);
-  }
-
-  const result = SubmissionResponseSchema.parse(await response.json());
-  return result.token;
-}
-
-async function getResult(token: string): Promise<Judge0Result> {
-    const apiKey = getApiKey();
-    const response = await fetch(`https://${API_HOST}/submissions/${token}?base64_encoded=true&fields=*`, {
-        method: 'GET',
-        headers: {
-            'X-RapidAPI-Host': API_HOST,
-            'X-RapidAPI-Key': apiKey,
-        },
+async function runCmd(
+  cmd: string,
+  args: string[],
+  cwd: string
+): Promise<{ stdout: string; stderr: string; code: number }> {
+  try {
+    const { stdout, stderr } = await execFileAsync(cmd, args, {
+      cwd,
+      timeout: TIMEOUT_MS,
+      maxBuffer: 1024 * 1024,
     });
-
-    if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Judge0 API error (getResult): ${response.status} ${errorText}`);
+    return { stdout: stdout || '', stderr: stderr || '', code: 0 };
+  } catch (err: any) {
+    if (err?.killed) {
+      return {
+        stdout: err?.stdout || '',
+        stderr: 'Execution timed out (10s limit).',
+        code: 124,
+      };
     }
-    
-    const jsonResult = await response.json();
-
-    // The key fix is here: decode all relevant fields, even on error.
-    const decodedStdout = jsonResult.stdout ? Buffer.from(jsonResult.stdout, 'base64').toString('utf-8') : null;
-    const decodedStderr = jsonResult.stderr ? Buffer.from(jsonResult.stderr, 'base64').toString('utf-8') : null;
-    const decodedCompileOutput = jsonResult.compile_output ? Buffer.from(jsonResult.compile_output, 'base64').toString('utf-8') : null;
-    const decodedMessage = jsonResult.message ? Buffer.from(jsonResult.message, 'base64').toString('utf-8') : null;
-
-    // Use compile_output or stderr as the primary source of error.
-    const finalStderr = decodedCompileOutput || decodedStderr;
-
-    const finalResult = {
-      stdout: decodedStdout,
-      stderr: finalStderr,
-      compile_output: decodedCompileOutput,
-      message: decodedMessage,
-      status: jsonResult.status,
+    return {
+      stdout: err?.stdout || '',
+      stderr: err?.stderr || err?.message || 'Execution failed.',
+      code: typeof err?.code === 'number' ? err.code : 1,
     };
-    
-    return SubmissionResultSchema.parse(finalResult);
+  }
 }
 
+export async function runCode(
+  languageId: number,
+  sourceCode: string,
+  _stdin?: string
+): Promise<Judge0Result> {
+  const workDir = await mkdtemp(join(tmpdir(), 'codenote-run-'));
 
-export async function runCode(languageId: number, code: string, input?: string): Promise<Judge0Result> {
-    const apiKey = getApiKey();
-    if (!apiKey) {
-        throw new Error("Judge0 API key is not configured. Please set JUDGE0_API_KEY in your .env.local file.");
+  try {
+    // 62: Java
+    if (languageId === 62) {
+      const classMatch = sourceCode.match(/public\s+class\s+([A-Za-z_][A-Za-z0-9_]*)/);
+      const className = classMatch ? classMatch[1] : 'Main';
+      const filePath = join(workDir, `${className}.java`);
+      await writeFile(filePath, sourceCode, 'utf-8');
+
+      const compile = await runCmd('javac', [`${className}.java`], workDir);
+      if (compile.code !== 0) {
+        return {
+          stdout: null,
+          stderr: compile.stderr,
+          compile_output: compile.stderr,
+          message: 'Compilation Error',
+          status: { id: 6, description: 'Compilation Error' },
+        };
+      }
+
+      const run = await runCmd('java', [className], workDir);
+      return {
+        stdout: run.stdout || null,
+        stderr: run.stderr || null,
+        compile_output: null,
+        message: run.code === 0 ? 'Accepted' : 'Runtime Error',
+        status: {
+          id: run.code === 0 ? 3 : 11,
+          description: run.code === 0 ? 'Accepted' : 'Runtime Error',
+        },
+      };
     }
 
-    const encodedCode = Buffer.from(code).toString('base64');
-    const encodedInput = input ? Buffer.from(input).toString('base64') : undefined;
-
-    const token = await createSubmission({
-        language_id: languageId,
-        source_code: encodedCode,
-        stdin: encodedInput,
-    });
-
-    let result: Judge0Result;
-    let attempts = 0;
-    const maxAttempts = 10;
-    
-    // Poll for the result until the status is not 'In Queue' (1) or 'Processing' (2)
-    while (attempts < maxAttempts) {
-        await wait(1500); // Wait 1.5 seconds between polls
-        result = await getResult(token);
-
-        // Status IDs: 1 = In Queue, 2 = Processing
-        if (result.status.id > 2) {
-            return result;
-        }
-        attempts++;
+    // 63: JavaScript (Node.js)
+    if (languageId === 63) {
+      const filePath = join(workDir, 'index.js');
+      await writeFile(filePath, sourceCode, 'utf-8');
+      const run = await runCmd('node', ['index.js'], workDir);
+      return {
+        stdout: run.stdout || null,
+        stderr: run.stderr || null,
+        compile_output: null,
+        message: run.code === 0 ? 'Accepted' : 'Runtime Error',
+        status: {
+          id: run.code === 0 ? 3 : 11,
+          description: run.code === 0 ? 'Accepted' : 'Runtime Error',
+        },
+      };
     }
 
-    throw new Error("Code execution timed out.");
+    // 71: Python
+    if (languageId === 71) {
+      const filePath = join(workDir, 'main.py');
+      await writeFile(filePath, sourceCode, 'utf-8');
+      let run = await runCmd('python', ['main.py'], workDir);
+      if (run.code !== 0 && run.stderr.includes('ENOENT')) {
+        run = await runCmd('python3', ['main.py'], workDir);
+      }
+      return {
+        stdout: run.stdout || null,
+        stderr: run.stderr || null,
+        compile_output: null,
+        message: run.code === 0 ? 'Accepted' : 'Runtime Error',
+        status: {
+          id: run.code === 0 ? 3 : 11,
+          description: run.code === 0 ? 'Accepted' : 'Runtime Error',
+        },
+      };
+    }
+
+    // 50: C, 54: C++
+    if (languageId === 50 || languageId === 54) {
+      const isCpp = languageId === 54;
+      const srcName = isCpp ? 'main.cpp' : 'main.c';
+      const outName = process.platform === 'win32' ? 'main.exe' : 'main.out';
+      await writeFile(join(workDir, srcName), sourceCode, 'utf-8');
+
+      const compiler = isCpp ? 'g++' : 'gcc';
+      const compile = await runCmd(compiler, [srcName, '-o', outName], workDir);
+      if (compile.code !== 0) {
+        return {
+          stdout: null,
+          stderr: compile.stderr,
+          compile_output: compile.stderr,
+          message: 'Compilation Error',
+          status: { id: 6, description: 'Compilation Error' },
+        };
+      }
+
+      const run = await runCmd(join(workDir, outName), [], workDir);
+      return {
+        stdout: run.stdout || null,
+        stderr: run.stderr || null,
+        compile_output: null,
+        message: run.code === 0 ? 'Accepted' : 'Runtime Error',
+        status: {
+          id: run.code === 0 ? 3 : 11,
+          description: run.code === 0 ? 'Accepted' : 'Runtime Error',
+        },
+      };
+    }
+
+    return {
+      stdout: null,
+      stderr: `Local runner does not support language ID ${languageId} yet. Supported: Java, JavaScript, Python, C, C++.`,
+      compile_output: null,
+      message: 'Unsupported Language',
+      status: { id: 6, description: 'Unsupported Language' },
+    };
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
 }

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodeNote</title>
+  <link rel="icon" type="image/jpeg" href="src/app/icon.jpg" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0b0f19;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+    }
+    .logo-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+    .logo {
+      width: 88px;
+      height: 88px;
+      border-radius: 22px;
+      background: #0f172a;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 12px 40px rgba(59, 130, 246, 0.35);
+      animation: jump 1.2s ease-in-out infinite;
+    }
+    @keyframes jump {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-14px) scale(1.04); }
+    }
+    .title {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }
+    .status {
+      font-size: 13px;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #3b82f6;
+      animation: pulse 1s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.35; transform: scale(0.85); }
+      50% { opacity: 1; transform: scale(1.15); }
+    }
+  </style>
+</head>
+<body>
+  <div class="logo-wrap">
+    <div class="logo" aria-label="CodeNote">
+      <svg width="52" height="52" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="10" y="8" width="44" height="48" rx="10" stroke="#f8fafc" stroke-width="4.5" />
+        <path d="M6 20H14M6 32H14M6 44H14" stroke="#3b82f6" stroke-width="4.5" stroke-linecap="round" />
+        <path d="M27 25L20 32L27 39" stroke="#f8fafc" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M37 25L44 32L37 39" stroke="#f8fafc" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M34 22L30 42" stroke="#3b82f6" stroke-width="4" stroke-linecap="round" />
+      </svg>
+    </div>
+    <div class="title">CodeNote</div>
+    <div class="status">
+      <span class="dot"></span>
+      <span id="status-text">Starting workspace...</span>
+    </div>
+  </div>
+
+  <script>
+    const targetUrl = "http://localhost:9002";
+    let attempts = 0;
+
+    async function checkServer() {
+      attempts++;
+      try {
+        await fetch(targetUrl, { mode: "no-cors", cache: "no-store" });
+        document.getElementById("status-text").textContent = "Opening CodeNote...";
+        window.location.replace(targetUrl);
+      } catch {
+        if (attempts > 10) {
+          document.getElementById("status-text").textContent = "Compiling workspace...";
+        }
+        setTimeout(checkServer, 500);
+      }
+    }
+
+    checkServer();
+  </script>
+</body>
+</html>
