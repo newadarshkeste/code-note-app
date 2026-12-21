@@ -148,7 +148,7 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
 
   return (
     <TooltipProvider delayDuration={300}>
-      <header className="flex-shrink-0 flex items-center justify-between px-3 md:px-4 pt-1 pb-1.5 border-b border-border min-h-[56px] bg-background/95 backdrop-blur-xs select-none z-30 gap-2">
+      <header className="flex-shrink-0 flex items-center justify-between px-2.5 sm:px-3 md:px-4 pt-1 pb-1.5 border-b border-border min-h-[54px] bg-background/95 backdrop-blur-xs select-none z-30 gap-1.5 sm:gap-2 overflow-hidden">
         {/* Left Section: Sidebar Toggle & Brand */}
         <div className="flex items-center gap-2.5 min-w-0">
           <Tooltip>
@@ -266,7 +266,9 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
                 aria-label="Study Timer"
               >
                 <Timer className="h-3.5 w-3.5" />
-                <span>{pomodoro.isActive ? formatTimer(pomodoro.timeLeft) : 'Focus Hub'}</span>
+                <span className={pomodoro.isActive ? '' : 'hidden sm:inline'}>
+                  {pomodoro.isActive ? formatTimer(pomodoro.timeLeft) : 'Focus Hub'}
+                </span>
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom">
