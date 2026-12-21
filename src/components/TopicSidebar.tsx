@@ -1,8 +1,24 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNotes } from '@/context/NotesContext';
 import { useUI } from '@/context/UIContext';
+import { useAuth } from '@/context/AuthContext';
+import {
+  getFolderIconOption,
+  getDefaultTopicIconKey,
+  loadSavedFolderIcons,
+  saveFolderIconKey,
+} from '@/lib/folderIcons';
+import { getAllLocalNotes } from '@/lib/indexedDb';
+import { FolderIconPickerDialog } from './FolderIconPickerDialog';
+import {
+  loadFavoriteTopics,
+  loadRecentTopics,
+  recordTopicVisit,
+  PREFS_UPDATED_EVENT,
+  type RecentTopicEntry,
+} from '@/lib/workspacePrefs';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -27,7 +43,10 @@ import {
   FolderOpen,
   SlidersHorizontal,
   Compass,
-  Trophy
+  Trophy,
+  Star,
+  Clock,
+  Palette,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from './ui/scroll-area';
@@ -57,7 +76,57 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
     updateTopic,
     notes,
   } = useNotes();
+  const { user } = useAuth();
   const { mainDestination, setMainDestination, playgroundTab, setPlaygroundTab } = useUI();
+
+  const [savedIcons, setSavedIcons] = useState<Record<string, string>>({});
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [recentEntries, setRecentEntries] = useState<RecentTopicEntry[]>([]);
+  const [iconPickerTopic, setIconPickerTopic] = useState<Topic | null>(null);
+  const [storageBytes, setStorageBytes] = useState<number>(0);
+
+  useEffect(() => {
+    const syncPrefs = () => {
+      setSavedIcons(loadSavedFolderIcons(user?.uid));
+      setFavoriteIds(loadFavoriteTopics(user?.uid));
+      setRecentEntries(loadRecentTopics(user?.uid));
+    };
+    syncPrefs();
+    window.addEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+    return () => window.removeEventListener(PREFS_UPDATED_EVENT, syncPrefs);
+  }, [user?.uid]);
+
+  // Calculate real cached Firestore data size (topics + notes)
+  useEffect(() => {
+    getAllLocalNotes()
+      .then((allNotes) => {
+        const bytes = new Blob([JSON.stringify({ topics, notes: allNotes })]).size;
+        setStorageBytes(bytes);
+      })
+      .catch(() => {});
+  }, [topics, notes]);
+
+  const formatStorage = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+  const firestoreQuotaBytes = 1024 * 1024 * 1024; // 1 GiB Firestore free-tier storage
+  const storagePct = Math.min(100, Math.max(storageBytes > 0 ? 2 : 0, Math.round((storageBytes / firestoreQuotaBytes) * 100)));
+
+  const favoriteTopics = useMemo(
+    () => favoriteIds.map((id) => topics.find((t) => t.id === id)).filter(Boolean) as Topic[],
+    [favoriteIds, topics]
+  );
+
+  const recentTopics = useMemo(
+    () =>
+      recentEntries
+        .map((e) => topics.find((t) => t.id === e.topicId))
+        .filter(Boolean)
+        .slice(0, 4) as Topic[],
+    [recentEntries, topics]
+  );
 
   const isPlaygroundActive = mainDestination === 'playground';
   const isAllTopicsOpen = !isPlaygroundActive && activeTopicId === null;
@@ -88,6 +157,9 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
   const handleSelectTopic = (topicId: string | null) => {
     setMainDestination('topics');
     setActiveTopicId(topicId);
+    if (topicId && user?.uid) {
+      recordTopicVisit(user.uid, topicId);
+    }
     setActiveNoteId(null);
     if (onTopicSelected) {
       onTopicSelected();
@@ -247,6 +319,52 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
               </div>
             )}
 
+            {/* Real Favorites & Recent sections on All Topics (never hardcoded) */}
+            {isAllTopicsOpen && favoriteTopics.length > 0 && (
+              <>
+                <Separator className="my-2 bg-border/60" />
+                <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Favorites
+                </div>
+                {favoriteTopics.map((topic) => {
+                  const iconOpt = getFolderIconOption(savedIcons[topic.id]);
+                  const IconComp = iconOpt.icon;
+                  return (
+                    <button
+                      key={`fav-${topic.id}`}
+                      type="button"
+                      onClick={() => handleSelectTopic(topic.id)}
+                      className="w-full flex items-center gap-2 h-8 px-2.5 rounded-lg text-xs text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors text-left"
+                    >
+                      <IconComp className={cn('h-3.5 w-3.5 shrink-0', iconOpt.colorClass.split(' ')[0])} />
+                      <span className="truncate flex-1">{topic.name}</span>
+                      <Star className="h-3 w-3 shrink-0 text-amber-400 fill-amber-400" />
+                    </button>
+                  );
+                })}
+              </>
+            )}
+
+            {isAllTopicsOpen && recentTopics.length > 0 && (
+              <>
+                <Separator className="my-2 bg-border/60" />
+                <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Recent
+                </div>
+                {recentTopics.map((topic) => (
+                  <button
+                    key={`rec-${topic.id}`}
+                    type="button"
+                    onClick={() => handleSelectTopic(topic.id)}
+                    className="w-full flex items-center gap-2 h-8 px-2.5 rounded-lg text-xs text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors text-left"
+                  >
+                    <Clock className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                    <span className="truncate flex-1">{topic.name}</span>
+                  </button>
+                ))}
+              </>
+            )}
+
             {/* Only show the full individual topic list in sidebar when inside a specific topic/note (eliminates duplicate list) */}
             {!isAllTopicsOpen && !isPlaygroundActive && (
               <>
@@ -268,23 +386,30 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
                         <li
                           key={topic.id}
                           className={cn(
-                            "group relative flex items-center rounded-lg transition-all text-xs",
+                            "group relative flex items-center rounded-xl transition-all text-xs border",
                             isActive
-                              ? "bg-primary/10 text-primary font-medium"
-                              : "text-foreground/80 hover:bg-accent/60 hover:text-foreground"
+                              ? "bg-primary/15 border-primary/40 text-foreground font-semibold shadow-[0_0_14px_rgba(59,130,246,0.18)]"
+                              : "border-transparent text-foreground/80 hover:bg-accent/60 hover:text-foreground"
                           )}
                         >
                           <button
                             type="button"
                             onClick={() => handleSelectTopic(topic.id)}
-                            className="flex-grow flex items-center gap-2.5 h-9 px-3 min-w-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-primary rounded-md"
+                            className="flex-grow flex items-center gap-2.5 h-8 px-2.5 min-w-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-primary rounded-lg"
                             title={topic.name}
                           >
-                            {isActive ? (
-                              <FolderOpen className="h-4 w-4 shrink-0 text-primary" />
-                            ) : (
-                              <Folder className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground transition-colors" />
-                            )}
+                            {(() => {
+                              const iconOpt = getFolderIconOption(savedIcons[topic.id] || getDefaultTopicIconKey(topic.name));
+                              const IconComp = iconOpt.icon;
+                              return (
+                                <IconComp
+                                  className={cn(
+                                    'h-4 w-4 shrink-0',
+                                    isActive ? 'text-[#60A5FA]' : iconOpt.colorClass.split(' ')[0]
+                                  )}
+                                />
+                              );
+                            })()}
                             <span className="truncate flex-grow">{topic.name}</span>
                             {topicItemCount !== undefined && (
                               <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-primary/15 text-primary shrink-0 ml-1">
@@ -306,7 +431,14 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
                                   <MoreHorizontal className="h-3.5 w-3.5" />
                                 </Button>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-36 rounded-lg text-xs p-1">
+                              <DropdownMenuContent align="end" className="w-40 rounded-lg text-xs p-1">
+                                <DropdownMenuItem
+                                  onClick={() => setIconPickerTopic(topic)}
+                                  className="gap-2 cursor-pointer py-1.5"
+                                >
+                                  <Palette className="h-3.5 w-3.5" />
+                                  <span>Change icon</span>
+                                </DropdownMenuItem>
                                 <DropdownMenuItem
                                   onClick={() => handleRenameClick(topic)}
                                   className="gap-2 cursor-pointer py-1.5"
@@ -333,6 +465,22 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
             )}
           </div>
         </ScrollArea>
+
+        {/* Real Firestore Storage Usage Card */}
+        <div className="p-2.5 border-t border-border/60 shrink-0">
+          <div className="rounded-xl border border-border/80 dark:border-[#23344C] bg-muted/30 dark:bg-[#111C2E] p-2.5 space-y-1.5">
+            <div className="text-[11px] font-medium text-foreground/90">
+              {formatStorage(storageBytes)}{' '}
+              <span className="text-muted-foreground font-normal">of 1 GB used</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-muted/70 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#3B82F6] to-[#27C4DD] transition-all duration-300"
+                style={{ width: `${storagePct}%` }}
+              />
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Dialog for adding new topic */}
@@ -403,6 +551,21 @@ export function TopicSidebar({ onTopicSelected }: TopicSidebarProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Topic Icon Picker from Sidebar */}
+      <FolderIconPickerDialog
+        open={!!iconPickerTopic}
+        onOpenChange={(open) => {
+          if (!open) setIconPickerTopic(null);
+        }}
+        itemName={iconPickerTopic?.name || 'Topic'}
+        currentIconKey={iconPickerTopic ? savedIcons[iconPickerTopic.id] || getDefaultTopicIconKey(iconPickerTopic.name) : null}
+        onSave={(iconKey) => {
+          if (user && iconPickerTopic) {
+            setSavedIcons(saveFolderIconKey(user.uid, iconPickerTopic.id, iconKey));
+          }
+        }}
+      />
     </>
   );
 }
