@@ -208,7 +208,7 @@ const EditorToolbar = ({
   return (
     <>
       {/* 1. Notepad / Word Menu Bar */}
-      <div className="flex items-center gap-0.5 px-3 h-8 border-b border-border/70 dark:border-[#23344C] bg-muted/30 dark:bg-[#0D1727] text-xs select-none shrink-0">
+      <div className="flex items-center gap-0.5 px-2.5 sm:px-3 h-8 border-b border-border/70 dark:border-[#23344C] bg-muted/30 dark:bg-[#0D1727] text-xs select-none shrink-0 overflow-x-auto whitespace-nowrap">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" className="px-2 py-1 rounded hover:bg-muted/70 text-foreground/80 hover:text-foreground">
@@ -300,8 +300,8 @@ const EditorToolbar = ({
       </div>
 
       {/* 2. Word-Style Formatting Toolbar */}
-      <div className="border-b border-border/70 dark:border-[#23344C] bg-card/80 dark:bg-[#111C2E] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex flex-wrap items-center gap-0.5">
+      <div className="border-b border-border/70 dark:border-[#23344C] bg-card/80 dark:bg-[#111C2E] px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
+        <div className="flex items-center gap-0.5 flex-nowrap sm:flex-wrap min-w-max sm:min-w-0">
           <Button
             type="button"
             variant="ghost"
@@ -606,7 +606,7 @@ export function RichTextEditor({ value, onChange }: RichTextEditorProps) {
       </BubbleMenu>
 
       {/* Word / Notepad Status Bar */}
-      <div className="border-t border-border/70 dark:border-[#23344C] px-4 py-1.5 text-[11px] text-muted-foreground dark:text-[#93A4BA] flex items-center justify-between bg-muted/20 dark:bg-[#0D1727] shrink-0">
+      <div className="border-t border-border/70 dark:border-[#23344C] px-3 sm:px-4 py-1.5 text-[11px] text-muted-foreground dark:text-[#93A4BA] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-muted/20 dark:bg-[#0D1727] shrink-0">
         <div className="flex items-center gap-2.5">
           <span>Page 1 of 1</span>
           <span className="opacity-40">|</span>
