@@ -155,8 +155,16 @@ export function ProfileAndCommunityModal({
       if (snap.exists() && snap.data().profile) {
         setProfile(snap.data().profile);
       }
+    }, () => {
+      // Ignore transient Firestore watch-stream errors
     });
-    return () => unsub();
+    return () => {
+      try {
+        unsub();
+      } catch {
+        // Ignore Firestore internal assertion on cleanup
+      }
+    };
   }, [user, firestore]);
 
   // Load shared topics & (if admin) user list

@@ -17,8 +17,18 @@ import {
   Trophy,
   WifiOff,
   RefreshCw,
-  Cloud
+  Cloud,
+  Search,
+  Folder,
+  FileText,
+  Code2,
 } from 'lucide-react';
+import { getAllLocalNotes } from '@/lib/indexedDb';
+import { getFolderIconOption, loadSavedFolderIcons } from '@/lib/folderIcons';
+import { recordTopicVisit, PREFS_UPDATED_EVENT } from '@/lib/workspacePrefs';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
+import { Input } from './ui/input';
+import type { Note } from '@/lib/types';
 import { CodeNoteLogo } from './CodeNoteLogo';
 import { ThemeCustomizer } from './ThemeCustomizer';
 import { ThemeToggle } from './ThemeToggle';
@@ -48,10 +58,87 @@ interface HeaderProps {
 export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
   const { user, logout } = useAuth();
   const { showStudyTools, showQuizGenerator, setMainDestination, setPlaygroundTab } = useUI();
-  const { studyStats, activeTopic, activeNote, isOnline, pendingSyncCount, isSyncing } = useNotes();
+  const {
+    studyStats,
+    topics,
+    activeTopic,
+    activeNote,
+    setActiveTopicId,
+    setActiveNoteId,
+    isOnline,
+    pendingSyncCount,
+    isSyncing,
+  } = useNotes();
   const { pomodoro, streak } = studyStats;
   const [profileModalOpen, setProfileModalOpen] = React.useState(false);
   const [profileModalTab, setProfileModalTab] = React.useState<'profile' | 'community' | 'share'>('profile');
+
+  // Global Search (Ctrl/Cmd + K)
+  const [isSearchOpen, setIsSearchOpen] = React.useState(false);
+  const [globalQuery, setGlobalQuery] = React.useState('');
+  const [cachedNotes, setCachedNotes] = React.useState<Note[]>([]);
+  const [savedIcons, setSavedIcons] = React.useState<Record<string, string>>({});
+  const [selectedIndex, setSelectedIndex] = React.useState(0);
+
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  React.useEffect(() => {
+    const loadIcons = () => setSavedIcons(loadSavedFolderIcons(user?.uid));
+    loadIcons();
+    window.addEventListener(PREFS_UPDATED_EVENT, loadIcons);
+    return () => window.removeEventListener(PREFS_UPDATED_EVENT, loadIcons);
+  }, [user?.uid]);
+
+  React.useEffect(() => {
+    if (!isSearchOpen) return;
+    setGlobalQuery('');
+    setSelectedIndex(0);
+    getAllLocalNotes()
+      .then((all) => setCachedNotes(all))
+      .catch(() => {});
+  }, [isSearchOpen]);
+
+  const searchResults = React.useMemo(() => {
+    const q = globalQuery.trim().toLowerCase();
+    const matchedTopics = topics
+      .filter((t) => !q || t.name.toLowerCase().includes(q))
+      .slice(0, q ? 8 : 6)
+      .map((t) => ({ kind: 'topic' as const, id: t.id, title: t.name, topicId: t.id }));
+
+    const topicNameMap = new Map(topics.map((t) => [t.id, t.name]));
+    const matchedNotes = q
+      ? cachedNotes
+          .filter((n) => n.title.toLowerCase().includes(q))
+          .slice(0, 12)
+          .map((n) => ({
+            kind: 'note' as const,
+            id: n.id,
+            title: n.title,
+            topicId: n.topicId,
+            topicName: topicNameMap.get(n.topicId) || 'Topic',
+            noteType: n.type,
+          }))
+      : [];
+
+    return [...matchedTopics, ...matchedNotes];
+  }, [globalQuery, topics, cachedNotes]);
+
+  const handleSelectResult = (item: (typeof searchResults)[number]) => {
+    setMainDestination('topics');
+    setActiveTopicId(item.topicId);
+    if (user?.uid) recordTopicVisit(user.uid, item.topicId);
+    setActiveNoteId(item.kind === 'note' && item.noteType !== 'folder' ? item.id : null);
+    setIsSearchOpen(false);
+  };
 
   const formatTimer = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -61,7 +148,7 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
 
   return (
     <TooltipProvider delayDuration={300}>
-      <header className="flex-shrink-0 flex items-center justify-between px-3 md:px-4 border-b border-border h-14 bg-background/95 backdrop-blur-xs select-none z-30">
+      <header className="flex-shrink-0 flex items-center justify-between px-3 md:px-4 pt-1 pb-1.5 border-b border-border min-h-[56px] bg-background/95 backdrop-blur-xs select-none z-30 gap-2">
         {/* Left Section: Sidebar Toggle & Brand */}
         <div className="flex items-center gap-2.5 min-w-0">
           <Tooltip>
@@ -90,19 +177,44 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
           </div>
 
           {/* Breadcrumb indicator on desktop */}
-          <div className="hidden lg:flex items-center gap-1.5 text-xs text-muted-foreground ml-3 border-l border-border pl-3 truncate">
+          <div className="hidden xl:flex items-center gap-1.5 text-xs text-muted-foreground ml-2 border-l border-border pl-2.5 truncate">
             <span className="font-medium text-foreground/80">{activeTopic ? activeTopic.name : 'Workspace'}</span>
             {activeNote && (
               <>
                 <span>/</span>
-                <span className="truncate max-w-[200px] text-muted-foreground">{activeNote.title}</span>
+                <span className="truncate max-w-[140px] text-muted-foreground">{activeNote.title}</span>
               </>
             )}
           </div>
+
+          {/* Global Search Trigger (Ctrl/Cmd + K) */}
+          <button
+            type="button"
+            onClick={() => setIsSearchOpen(true)}
+            aria-label="Search topics and notes"
+            className="hidden md:flex items-center justify-between gap-3 h-8 w-[220px] lg:w-[270px] ml-2 px-2.5 rounded-lg border border-border/80 bg-muted/40 hover:bg-muted/70 text-xs text-muted-foreground transition-colors"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Search topics or notes...</span>
+            </span>
+            <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-background border border-border/70 text-muted-foreground shrink-0">
+              Ctrl K
+            </kbd>
+          </button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setIsSearchOpen(true)}
+            aria-label="Search topics and notes"
+            className="md:hidden h-8 w-8 text-muted-foreground hover:text-foreground"
+          >
+            <Search className="h-4 w-4" />
+          </Button>
         </div>
 
-        {/* Center / Action Area: Quick Study & Focus Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        {/* Center / Action Area: Quick Study & Focus Actions (Right-aligned) */}
+        <div className="flex items-center gap-1.5 sm:gap-2 ml-auto mr-1">
           {/* Offline / Local Storage & Sync Status Indicator */}
           {(!isOnline || isSyncing || pendingSyncCount > 0) && (
             <Tooltip>
@@ -329,6 +441,84 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
         onOpenChange={setProfileModalOpen}
         defaultTab={profileModalTab}
       />
+
+      {/* Global Search Dialog (Ctrl/Cmd + K) */}
+      <Dialog open={isSearchOpen} onOpenChange={setIsSearchOpen}>
+        <DialogContent className="sm:max-w-[500px] p-0 gap-0 overflow-hidden rounded-2xl border-border bg-card">
+          <DialogHeader className="sr-only">
+            <DialogTitle>Search topics and notes</DialogTitle>
+            <DialogDescription>Jump directly to any topic or cached note.</DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border">
+            <Search className="h-4 w-4 text-muted-foreground shrink-0" />
+            <Input
+              autoFocus
+              value={globalQuery}
+              onChange={(e) => {
+                setGlobalQuery(e.target.value);
+                setSelectedIndex(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setSelectedIndex((i) => Math.min(searchResults.length - 1, i + 1));
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSelectedIndex((i) => Math.max(0, i - 1));
+                } else if (e.key === 'Enter' && searchResults[selectedIndex]) {
+                  e.preventDefault();
+                  handleSelectResult(searchResults[selectedIndex]);
+                }
+              }}
+              placeholder="Search topics and notes..."
+              className="border-0 shadow-none focus-visible:ring-0 h-8 px-1 text-sm bg-transparent"
+            />
+          </div>
+          <div className="max-h-[320px] overflow-y-auto p-2 space-y-0.5">
+            {searchResults.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                No matching topics or cached notes found.
+              </div>
+            ) : (
+              searchResults.map((item, idx) => {
+                const isActive = idx === selectedIndex;
+                const topicIconOpt = getFolderIconOption(savedIcons[item.kind === 'topic' ? item.id : item.topicId]);
+                const ItemIcon =
+                  item.kind === 'topic'
+                    ? topicIconOpt.icon
+                    : item.noteType === 'folder'
+                      ? Folder
+                      : item.noteType === 'code'
+                        ? Code2
+                        : FileText;
+                return (
+                  <button
+                    key={`${item.kind}-${item.id}`}
+                    type="button"
+                    onMouseEnter={() => setSelectedIndex(idx)}
+                    onClick={() => handleSelectResult(item)}
+                    className={`w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl text-left text-xs transition-colors ${
+                      isActive ? 'bg-primary/15 text-foreground' : 'text-foreground/90 hover:bg-muted/60'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ItemIcon className={`h-4 w-4 shrink-0 ${item.kind === 'topic' ? topicIconOpt.colorClass.split(' ')[0] : 'text-muted-foreground'}`} />
+                      <span className="truncate font-medium">{item.title}</span>
+                    </div>
+                    <span className="text-[10px] text-muted-foreground shrink-0">
+                      {item.kind === 'topic' ? 'Topic' : item.topicName}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+          <div className="px-3 py-1.5 border-t border-border/60 bg-muted/20 text-[10px] text-muted-foreground flex items-center justify-between">
+            <span>Scope: Topics &amp; locally cached notes</span>
+            <span>↑↓ Navigate · Enter Open · Esc Close</span>
+          </div>
+        </DialogContent>
+      </Dialog>
     </TooltipProvider>
   );
 }

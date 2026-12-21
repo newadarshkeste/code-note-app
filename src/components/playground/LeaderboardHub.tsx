@@ -5,7 +5,7 @@ import { DsaMotivationTracker } from '@/components/DsaMotivationTracker';
 import { useFirestore } from '@/firebase';
 import { useAuth } from '@/context/AuthContext';
 import { useNotes } from '@/context/NotesContext';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, getDocs } from 'firebase/firestore';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Trophy, Flame, Crown, Users, Folder } from 'lucide-react';
@@ -37,11 +37,14 @@ export function LeaderboardHub() {
     loadLocal();
 
     if (!firestore) return;
-    const unsub = onSnapshot(collection(firestore, 'communityProgress'), (snap) => {
-      const list = snap.docs.map((d) => d.data() as LeaderboardEntry);
-      if (list.length > 0) setEntries(list);
-    });
-    return () => unsub();
+    getDocs(collection(firestore, 'communityProgress'))
+      .then((snap) => {
+        const list = snap.docs.map((d) => d.data() as LeaderboardEntry);
+        if (list.length > 0) setEntries(list);
+      })
+      .catch(() => {
+        // Ignore transient Firestore errors and keep local cache
+      });
   }, [firestore]);
 
   // Ensure current signed-in user's live solved count & topics count are always reflected

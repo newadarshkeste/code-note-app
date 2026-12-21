@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useNotes } from '@/context/NotesContext';
+import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -28,14 +29,27 @@ import {
   Folder, 
   Plus, 
   MoreHorizontal,
+  Check,
   LayoutGrid,
   List as ListIcon,
   Network,
   CornerLeftUp,
   ArrowRight,
   ChevronsDown,
-  ChevronsUp
+  ChevronsUp,
+  Palette,
+  Eye,
 } from 'lucide-react';
+import { FolderIconPickerDialog } from './FolderIconPickerDialog';
+import {
+  getFolderIconOption,
+  loadSavedFolderIcons,
+  saveFolderIconKey,
+  getFolderColorOption,
+  loadSavedFolderColors,
+  saveFolderColorKey,
+} from '@/lib/folderIcons';
+import { PREFS_UPDATED_EVENT } from '@/lib/workspacePrefs';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
 import { Note } from '@/lib/types';
@@ -82,6 +96,12 @@ function TreeCanvasItem({
   overId,
   depth = 0,
   forceExpandAll,
+  onQuickPreview,
+  customIconKey,
+  customColorKey,
+  onChangeIcon,
+  completedAt,
+  onToggleComplete,
 }: {
   note: Note;
   onOpenNote: (id: string) => void;
@@ -93,6 +113,12 @@ function TreeCanvasItem({
   overId: string | null;
   depth?: number;
   forceExpandAll: boolean | null;
+  onQuickPreview?: (note: Note) => void;
+  customIconKey?: string;
+  customColorKey?: string;
+  onChangeIcon?: (note: Note) => void;
+  completedAt?: string;
+  onToggleComplete?: (note: Note) => void;
 }) {
   const { getSubNotes, notes } = useNotes();
   const [isExpanded, setIsExpanded] = useState(true);
@@ -171,7 +197,10 @@ function TreeCanvasItem({
           className="flex-grow flex items-center gap-2 min-w-0 text-left outline-none focus-visible:ring-1 focus-visible:ring-primary rounded"
         >
           {note.type === 'folder' ? (
-            <Folder className="h-4 w-4 text-amber-500 fill-amber-500/20 shrink-0" />
+            React.createElement(getFolderIconOption(customIconKey).icon, {
+              className: 'h-4 w-4 shrink-0',
+              style: { color: getFolderColorOption(customColorKey, note.id).hex },
+            })
           ) : note.type === 'code' ? (
             <Code2 className="h-4 w-4 text-blue-500 shrink-0" />
           ) : (
@@ -196,6 +225,23 @@ function TreeCanvasItem({
         </button>
 
         <div className="shrink-0 flex items-center ml-auto">
+          {note.type !== 'folder' && onQuickPreview && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuickPreview(note);
+              }}
+              className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground gap-1 rounded-md shrink-0"
+              title="Quick Preview"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Quick Preview</span>
+            </Button>
+          )}
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -206,7 +252,19 @@ function TreeCanvasItem({
                 <MoreHorizontal className="h-3.5 w-3.5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40 rounded-lg text-xs p-1">
+            <DropdownMenuContent align="end" className="w-44 rounded-lg text-xs p-1">
+              {note.type !== 'folder' && onQuickPreview && (
+                <DropdownMenuItem onClick={() => onQuickPreview(note)} className="gap-2 cursor-pointer py-1.5">
+                  <Eye className="h-3.5 w-3.5" />
+                  <span>Quick Preview</span>
+                </DropdownMenuItem>
+              )}
+              {note.type === 'folder' && onChangeIcon && (
+                <DropdownMenuItem onClick={() => onChangeIcon(note)} className="gap-2 cursor-pointer py-1.5">
+                  <Palette className="h-3.5 w-3.5" />
+                  <span>Icon &amp; color</span>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => onRename(note)} className="gap-2 cursor-pointer py-1.5">
                 <Pencil className="h-3.5 w-3.5" />
                 <span>Rename</span>
@@ -246,6 +304,12 @@ function TreeCanvasItem({
                   onDelete={onDelete}
                   activeId={activeId}
                   overId={overId}
+                            completedAt={completedMap[note.id]?.completedAt}
+                            onToggleComplete={toggleNoteCompleted}
+                            customIconKey={savedIcons[note.id]}
+                            customColorKey={savedColors[note.id]}
+                            onChangeIcon={setIconPickerNote}
+                            onQuickPreview={setPreviewNote}
                   depth={depth + 1}
                   forceExpandAll={forceExpandAll}
                 />
@@ -271,6 +335,12 @@ function NoteRow({
   activeId,
   overId,
   isSingleLine = false,
+  completedAt,
+  onToggleComplete,
+  customIconKey,
+  customColorKey,
+  onChangeIcon,
+  onQuickPreview,
 }: {
   note: Note;
   onOpenNote: (id: string) => void;
@@ -281,6 +351,12 @@ function NoteRow({
   activeId: string | null;
   overId: string | null;
   isSingleLine?: boolean;
+  completedAt?: string;
+  onToggleComplete?: (note: Note) => void;
+  customIconKey?: string;
+  customColorKey?: string;
+  onChangeIcon?: (note: Note) => void;
+  onQuickPreview?: (note: Note) => void;
 }) {
   const { getSubNotes, notes } = useNotes();
   const subNotes = useMemo(() => getSubNotes(note.id), [getSubNotes, note.id, notes]);
@@ -315,9 +391,22 @@ function NoteRow({
   return (
     <div
       ref={setNodeRef}
-      style={style}
+      style={{
+        ...style,
+        ...(note.type === 'folder'
+          ? {
+              backgroundColor: `${getFolderColorOption(customColorKey, note.id).hex}14`,
+              borderColor: `${getFolderColorOption(customColorKey, note.id).hex}55`,
+            }
+          : {}),
+      }}
       className={cn(
-        "group relative rounded-xl border border-border/70 bg-card hover:border-primary/40 transition-all shadow-2xs overflow-hidden",
+        "group relative rounded-xl border transition-all shadow-2xs overflow-hidden",
+        note.type === 'folder'
+          ? "hover:brightness-110"
+          : completedAt
+          ? "bg-emerald-500/10 border-emerald-500/40 hover:border-emerald-500/60"
+          : "border-border/70 bg-card hover:border-primary/40",
         isOver && "ring-2 ring-primary border-primary bg-primary/5"
       )}
     >
@@ -332,21 +421,52 @@ function NoteRow({
             <GripVertical className="h-4 w-4" />
           </div>
 
+          {note.type !== 'folder' && onToggleComplete && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleComplete(note);
+              }}
+              aria-label={completedAt ? `Mark ${note.title} incomplete` : `Mark ${note.title} completed`}
+              title={completedAt ? `Completed on ${completedAt}` : 'Mark as completed'}
+              className={cn(
+                "h-5 w-5 rounded-md border flex items-center justify-center shrink-0 transition-all",
+                completedAt
+                  ? "bg-emerald-500 border-emerald-500 text-white shadow-xs"
+                  : "border-border/80 bg-background/60 hover:border-emerald-500/60 text-transparent"
+              )}
+            >
+              <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleClick}
             className="flex items-center gap-3 min-w-0 text-left outline-none flex-grow"
           >
-            <div className={cn(
-              "h-8 w-8 rounded-lg flex items-center justify-center shrink-0 border",
-              note.type === 'folder'
-                ? "bg-amber-500/10 border-amber-500/20 text-amber-500"
-                : note.type === 'code'
-                ? "bg-blue-500/10 border-blue-500/20 text-blue-500"
-                : "bg-muted border-border text-muted-foreground"
-            )}>
+            <div
+              className={cn(
+                "h-8 w-8 rounded-lg flex items-center justify-center shrink-0 border",
+                note.type === 'folder'
+                  ? ""
+                  : note.type === 'code'
+                  ? "bg-blue-500/10 border-blue-500/20 text-blue-500"
+                  : "bg-muted border-border text-muted-foreground"
+              )}
+              style={
+                note.type === 'folder'
+                  ? {
+                      backgroundColor: `${getFolderColorOption(customColorKey, note.id).hex}26`,
+                      borderColor: `${getFolderColorOption(customColorKey, note.id).hex}55`,
+                      color: getFolderColorOption(customColorKey, note.id).hex,
+                    }
+                  : undefined
+              }
+            >
               {note.type === 'folder' ? (
-                <Folder className="h-4 w-4 fill-amber-500/20" />
+                React.createElement(getFolderIconOption(customIconKey).icon, { className: 'h-4 w-4' })
               ) : note.type === 'code' ? (
                 <Code2 className="h-4 w-4" />
               ) : (
@@ -407,17 +527,46 @@ function NoteRow({
             <ArrowRight className="h-3.5 w-3.5" />
           </Button>
 
+          {note.type !== 'folder' && onQuickPreview && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuickPreview(note);
+              }}
+              className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground gap-1 rounded-md shrink-0"
+              title="Quick Preview"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Quick Preview</span>
+            </Button>
+          )}
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7.5 w-7.5 rounded-md text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+                className="h-7.5 w-7.5 rounded-md text-muted-foreground hover:text-foreground opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
               >
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-40 rounded-lg text-xs p-1">
+            <DropdownMenuContent align="end" className="w-44 rounded-lg text-xs p-1">
+              {note.type !== 'folder' && onQuickPreview && (
+                <DropdownMenuItem onClick={() => onQuickPreview(note)} className="gap-2 cursor-pointer py-1.5">
+                  <Eye className="h-3.5 w-3.5" />
+                  <span>Quick Preview</span>
+                </DropdownMenuItem>
+              )}
+              {note.type === 'folder' && onChangeIcon && (
+                <DropdownMenuItem onClick={() => onChangeIcon(note)} className="gap-2 cursor-pointer py-1.5">
+                  <Palette className="h-3.5 w-3.5" />
+                  <span>Icon &amp; color</span>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => onRename(note)} className="gap-2 cursor-pointer py-1.5">
                 <Pencil className="h-3.5 w-3.5" />
                 <span>Rename</span>
@@ -524,6 +673,71 @@ export function LibraryExplorer({
     getSubNotes,
   } = useNotes();
   const { toast } = useToast();
+  const { user } = useAuth();
+
+  const [completedMap, setCompletedMap] = useState<Record<string, { completedAt: string; title: string }>>({});
+  const [savedIcons, setSavedIcons] = useState<Record<string, string>>({});
+  const [savedColors, setSavedColors] = useState<Record<string, string>>({});
+  const [iconPickerNote, setIconPickerNote] = useState<Note | null>(null);
+  const [typeFilter, setTypeFilter] = useState<'all' | 'folders' | 'notes'>('all');
+  const [sortOrder, setSortOrder] = useState<'default' | 'name' | 'updated'>('default');
+  const [previewNote, setPreviewNote] = useState<Note | null>(null);
+
+  React.useEffect(() => {
+    const syncIcons = () => {
+      setSavedIcons(loadSavedFolderIcons(user?.uid));
+      setSavedColors(loadSavedFolderColors(user?.uid));
+    };
+    syncIcons();
+    window.addEventListener(PREFS_UPDATED_EVENT, syncIcons);
+    return () => window.removeEventListener(PREFS_UPDATED_EVENT, syncIcons);
+  }, [user?.uid]);
+
+  React.useEffect(() => {
+    if (!user) return;
+    try {
+      const raw = localStorage.getItem(`codenote_completed_notes_${user.uid}`);
+      if (raw) setCompletedMap(JSON.parse(raw));
+    } catch {}
+  }, [user]);
+
+  const toggleNoteCompleted = React.useCallback((note: Note) => {
+    if (!user) return;
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    setCompletedMap((prev) => {
+      const next = { ...prev };
+      const isNowComplete = !next[note.id];
+      if (isNowComplete) {
+        next[note.id] = { completedAt: todayStr, title: note.title };
+        try {
+          const logKey = `codenote_dsa_log_${user.uid}`;
+          const rawLog = localStorage.getItem(logKey);
+          const logList = rawLog ? JSON.parse(rawLog) : [];
+          const alreadyLoggedToday = logList.some(
+            (item: any) => item.date === todayStr && item.name === note.title
+          );
+          if (!alreadyLoggedToday) {
+            logList.unshift({
+              id: `note_${note.id}_${Date.now()}`,
+              name: note.title,
+              difficulty: 'Medium',
+              date: todayStr,
+              createdAt: Date.now(),
+            });
+            localStorage.setItem(logKey, JSON.stringify(logList));
+          }
+        } catch {}
+      } else {
+        delete next[note.id];
+      }
+      try {
+        localStorage.setItem(`codenote_completed_notes_${user.uid}`, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, [user]);
 
   // View modes: 'grid' (folder cards + note rows), 'list' (clean single-column list for all items), 'tree' (canvas hierarchy)
   const [viewMode, setViewMode] = useState<'grid' | 'list' | 'tree'>('grid');
@@ -568,15 +782,42 @@ export function LibraryExplorer({
     return getSubNotes(currentFolderId);
   }, [notes, searchQuery, currentFolderId, getSubNotes]);
 
-  // Direct counts in the current topic or folder
+  // Direct counts in the current topic or folder (filtered & sorted)
+  const sortItems = (list: Note[]) => {
+    if (sortOrder === 'name') {
+      return [...list].sort((a, b) => a.title.localeCompare(b.title));
+    }
+    if (sortOrder === 'updated') {
+      const getMs = (n: Note) => {
+        const ts: any = n.updatedAt || n.createdAt;
+        if (!ts) return 0;
+        if (typeof ts.toMillis === 'function') return ts.toMillis();
+        if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+        return 0;
+      };
+      return [...list].sort((a, b) => getMs(b) - getMs(a));
+    }
+    return list;
+  };
+
   const foldersInScope = useMemo(
-    () => currentScopeItems.filter((item) => item.type === 'folder'),
-    [currentScopeItems]
+    () => (typeFilter === 'notes' ? [] : sortItems(currentScopeItems.filter((item) => item.type === 'folder'))),
+    [currentScopeItems, typeFilter, sortOrder]
   );
   const notesInScope = useMemo(
-    () => currentScopeItems.filter((item) => item.type !== 'folder'),
-    [currentScopeItems]
+    () => (typeFilter === 'folders' ? [] : sortItems(currentScopeItems.filter((item) => item.type !== 'folder'))),
+    [currentScopeItems, typeFilter, sortOrder]
   );
+
+  // Real topic completion stats (eligible non-folder notes in this topic)
+  const topicCompletionStats = useMemo(() => {
+    const allNotesInTopic = notes.filter((n) => n.type !== 'folder');
+    const completedCount = allNotesInTopic.filter((n) => !!completedMap[n.id]).length;
+    const totalCount = allNotesInTopic.length;
+    const percent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+    const totalFolders = notes.filter((n) => n.type === 'folder').length;
+    return { completedCount, totalCount, percent, totalFolders };
+  }, [notes, completedMap]);
 
   // Accurate nested count helper
   const getSubItemCounts = (folderId: string) => {
@@ -749,29 +990,31 @@ export function LibraryExplorer({
             )}
 
             {/* Grid / List / Tree Switcher */}
-            <div className="inline-flex items-center p-0.5 rounded-lg bg-muted/60 border border-border">
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-muted/60 dark:bg-[#111C2E] border border-border dark:border-[#26364C]">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
+                aria-pressed={viewMode === 'grid'}
                 className={cn(
-                  "px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-all",
+                  "px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                   viewMode === 'grid'
-                    ? "bg-background text-foreground shadow-2xs font-semibold"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-background dark:bg-[#1B2A42] text-foreground shadow-2xs font-semibold"
+                    : "text-muted-foreground dark:text-[#93A4BA] hover:text-foreground dark:hover:bg-[#17243A]"
                 )}
                 title="Folder Cards & Notes View"
               >
-                <LayoutGrid className="h-3.5 w-3.5" />
+                <LayoutGrid className={cn("h-3.5 w-3.5", viewMode === 'grid' && "text-primary dark:text-[#60A5FA]")} />
                 <span>Grid</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
+                aria-pressed={viewMode === 'list'}
                 className={cn(
-                  "px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-all",
+                  "px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                   viewMode === 'list'
-                    ? "bg-background text-foreground shadow-2xs font-semibold"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-background dark:bg-[#1B2A42] text-foreground shadow-2xs font-semibold"
+                    : "text-muted-foreground dark:text-[#93A4BA] hover:text-foreground dark:hover:bg-[#17243A]"
                 )}
                 title="Full-Width List View"
               >
@@ -805,39 +1048,113 @@ export function LibraryExplorer({
               <Plus className="h-3.5 w-3.5" />
               <span>New note</span>
             </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setNewNoteParentId(currentFolderId);
+                setNewNoteType('folder');
+                setNewNoteTitle('');
+                setIsNoteDialogOpen(true);
+              }}
+              className="gap-1.5 h-8 text-xs font-medium rounded-lg border-border dark:border-[#26364C] hover:bg-muted/60"
+            >
+              <Folder className="h-3.5 w-3.5" />
+              <span>New folder</span>
+            </Button>
           </div>
         </div>
 
-        {/* Heading & Search Bar */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1">
-          <div className="space-y-0.5">
-            <h1 className="text-xl sm:text-2xl font-headline font-semibold text-foreground tracking-tight">
-              {currentFolderId && breadcrumbTrail.length > 0
-                ? breadcrumbTrail[breadcrumbTrail.length - 1].title
-                : activeTopic.name}
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              {currentScopeItems.length} direct item{currentScopeItems.length === 1 ? '' : 's'}
-              {currentFolderId ? ' in this folder' : ' at topic root'}
-              {notes.length > currentScopeItems.length && ` (${notes.length} total across library)`}
-            </p>
+        {/* Topic Summary Banner (Teal-to-Navy Gradient) */}
+        <div className="rounded-2xl border border-border dark:border-[#23344C] bg-gradient-to-r from-primary/[0.06] via-card to-card dark:from-[#10343D] dark:via-[#14223B] dark:to-[#14223B] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0 flex-1">
+            <div className={cn(
+              'h-11 w-11 rounded-xl border flex items-center justify-center shrink-0',
+              getFolderIconOption(savedIcons[currentFolderId || activeTopic.id]).colorClass
+            )}>
+              {React.createElement(
+                getFolderIconOption(savedIcons[currentFolderId || activeTopic.id]).icon,
+                { className: 'h-5 w-5' }
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div>
+                <h1 className="text-lg sm:text-xl font-headline font-bold text-foreground tracking-tight truncate">
+                  {currentFolderId && breadcrumbTrail.length > 0
+                    ? breadcrumbTrail[breadcrumbTrail.length - 1].title
+                    : activeTopic.name}
+                </h1>
+                <p className="text-[11px] text-muted-foreground">
+                  {foldersInScope.length} direct folder{foldersInScope.length === 1 ? '' : 's'}
+                  {' · '}
+                  {notes.length} total item{notes.length === 1 ? '' : 's'}
+                  {' · '}
+                  {topicCompletionStats.completedCount} of {topicCompletionStats.totalCount} notes reviewed
+                </p>
+              </div>
+              {topicCompletionStats.totalCount > 0 && (
+                <div className="flex items-center gap-2.5 max-w-md">
+                  <div
+                    role="progressbar"
+                    aria-valuenow={topicCompletionStats.percent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Topic completion progress"
+                    className="h-1.5 flex-1 rounded-full bg-muted/70 overflow-hidden"
+                  >
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#3B82F6] to-[#27C4DD] transition-all duration-300"
+                      style={{ width: `${topicCompletionStats.percent}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-medium text-muted-foreground shrink-0">
+                    {topicCompletionStats.percent}% ({topicCompletionStats.completedCount} of {topicCompletionStats.totalCount} reviewed)
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="relative w-full md:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              placeholder={`Search in ${currentFolderId && breadcrumbTrail.length > 0 ? breadcrumbTrail[breadcrumbTrail.length - 1].title : activeTopic.name}...`}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 h-8.5 text-xs bg-card border-border rounded-lg focus-visible:ring-1 focus-visible:ring-primary/40"
-            />
+          <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2 shrink-0">
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                placeholder={`Search in ${currentFolderId && breadcrumbTrail.length > 0 ? breadcrumbTrail[breadcrumbTrail.length - 1].title : activeTopic.name}...`}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 h-8 text-xs bg-background/60 border-border dark:border-[#23344C] rounded-lg focus-visible:ring-1 focus-visible:ring-primary/40"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value as 'default' | 'name' | 'updated')}
+                aria-label="Sort items"
+                className="h-7 px-2 rounded-lg border border-border dark:border-[#23344C] bg-background/60 text-[11px] text-foreground outline-none focus:ring-1 focus:ring-primary"
+              >
+                <option value="default">Sort: Default</option>
+                <option value="name">Sort: Name</option>
+                <option value="updated">Sort: Updated</option>
+              </select>
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value as 'all' | 'folders' | 'notes')}
+                aria-label="Filter by type"
+                className="h-7 px-2 rounded-lg border border-border dark:border-[#23344C] bg-background/60 text-[11px] text-foreground outline-none focus:ring-1 focus:ring-primary"
+              >
+                <option value="all">Type: All</option>
+                <option value="folders">Type: Folders</option>
+                <option value="notes">Type: Notes</option>
+              </select>
+            </div>
           </div>
         </div>
       </header>
 
       {/* Content Canvas */}
       <ScrollArea className="flex-grow min-h-0">
-        <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
+        <div className="p-4 sm:p-5 max-w-[888px] mx-auto space-y-5">
           {notesLoading ? (
             <div className="space-y-3">
               <Skeleton className="h-16 w-full rounded-xl" />
@@ -872,6 +1189,12 @@ export function LibraryExplorer({
                       onDelete={deleteNote}
                       activeId={activeDragId}
                       overId={overId}
+                            completedAt={completedMap[note.id]?.completedAt}
+                            onToggleComplete={toggleNoteCompleted}
+                            customIconKey={savedIcons[note.id]}
+                            customColorKey={savedColors[note.id]}
+                            onChangeIcon={setIconPickerNote}
+                            onQuickPreview={setPreviewNote}
                       forceExpandAll={forceExpandAll}
                     />
                   ))}
@@ -889,11 +1212,11 @@ export function LibraryExplorer({
                 onDragEnd={handleDragEnd}
               >
                 <SortableContext
-                  items={currentScopeItems.map((n) => n.id)}
+                  items={[...foldersInScope, ...notesInScope].map((n) => n.id)}
                   strategy={verticalListSortingStrategy}
                 >
                   <div className="space-y-2">
-                    {currentScopeItems.map((note) => (
+                    {[...foldersInScope, ...notesInScope].map((note) => (
                       <NoteRow
                         key={note.id}
                         note={note}
@@ -907,6 +1230,12 @@ export function LibraryExplorer({
                         onDelete={deleteNote}
                         activeId={activeDragId}
                         overId={overId}
+                            completedAt={completedMap[note.id]?.completedAt}
+                            onToggleComplete={toggleNoteCompleted}
+                            customIconKey={savedIcons[note.id]}
+                            customColorKey={savedColors[note.id]}
+                            onChangeIcon={setIconPickerNote}
+                            onQuickPreview={setPreviewNote}
                       />
                     ))}
                   </div>
@@ -925,27 +1254,61 @@ export function LibraryExplorer({
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                     {foldersInScope.map((folder) => {
                       const counts = getSubItemCounts(folder.id);
+                      const colorOpt = getFolderColorOption(savedColors[folder.id], folder.id);
+                      const iconOpt = getFolderIconOption(savedIcons[folder.id]);
+                      const FolderIconComp = iconOpt.icon;
+
+                      // Calculate real completion across all descendant non-folder notes
+                      const queue = [folder.id];
+                      let descTotal = 0;
+                      let descCompleted = 0;
+                      while (queue.length > 0) {
+                        const fid = queue.pop()!;
+                        for (const n of notes) {
+                          if (n.parentId === fid) {
+                            if (n.type === 'folder') queue.push(n.id);
+                            else {
+                              descTotal++;
+                              if (completedMap[n.id]) descCompleted++;
+                            }
+                          }
+                        }
+                      }
+                      const descPct = descTotal > 0 ? Math.round((descCompleted / descTotal) * 100) : null;
+
                       return (
                         <div
                           key={folder.id}
                           onClick={() => onNavigateFolder(folder.id)}
-                          className="group flex items-center justify-between p-3.5 rounded-xl border border-border/80 bg-card hover:bg-accent/40 hover:border-primary/40 transition-all cursor-pointer shadow-2xs"
+                          className="group flex flex-col justify-between p-3 rounded-xl border transition-all cursor-pointer shadow-2xs min-h-[77px] hover:brightness-110"
+                          style={{
+                            backgroundColor: `${colorOpt.hex}14`,
+                            borderColor: `${colorOpt.hex}55`,
+                          }}
                         >
-                          <div className="flex items-center gap-3 min-w-0 flex-grow">
-                            <div className="h-9 w-9 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
-                              <Folder className="h-4.5 w-4.5 fill-amber-500/20" />
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0 flex-grow">
+                              <div
+                                className="h-8 w-8 rounded-lg border flex items-center justify-center shrink-0"
+                                style={{
+                                  backgroundColor: `${colorOpt.hex}26`,
+                                  borderColor: `${colorOpt.hex}55`,
+                                  color: colorOpt.hex,
+                                }}
+                              >
+                                <FolderIconComp className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0 flex-grow">
+                                <h4 className="text-sm font-semibold text-foreground transition-colors break-words leading-tight">
+                                  {folder.title}
+                                </h4>
+                                <p className="text-[11px] text-muted-foreground mt-0.5">
+                                  {counts.total > 0
+                                    ? `${counts.total} direct item${counts.total > 1 ? 's' : ''}`
+                                    : 'Empty folder'}
+                                </p>
+                              </div>
                             </div>
-                            <div className="min-w-0 flex-grow">
-                              <h4 className="text-sm font-medium text-foreground group-hover:text-primary transition-colors break-words">
-                                {folder.title}
-                              </h4>
-                              <p className="text-[11px] text-muted-foreground mt-0.5">
-                                {counts.total > 0
-                                  ? `${counts.total} item${counts.total > 1 ? 's' : ''}`
-                                  : 'Empty folder'}
-                              </p>
-                            </div>
-                          </div>
 
                           <div
                             className="shrink-0 flex items-center ml-2"
@@ -962,6 +1325,10 @@ export function LibraryExplorer({
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end" className="w-40 rounded-lg text-xs p-1">
+                                <DropdownMenuItem onClick={() => setIconPickerNote(folder)} className="gap-2 cursor-pointer py-1.5">
+                                  <Palette className="h-3.5 w-3.5" />
+                                  <span>Icon &amp; color</span>
+                                </DropdownMenuItem>
                                 <DropdownMenuItem onClick={() => openRenameModal(folder)} className="gap-2 cursor-pointer py-1.5">
                                   <Pencil className="h-3.5 w-3.5" />
                                   <span>Rename</span>
@@ -990,6 +1357,21 @@ export function LibraryExplorer({
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </div>
+                          </div>
+
+                          {descPct !== null && (
+                            <div className="mt-2.5 flex items-center gap-2">
+                              <div className="h-1 flex-1 rounded-full bg-background/50 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full transition-all"
+                                  style={{ width: `${descPct}%`, backgroundColor: colorOpt.hex }}
+                                />
+                              </div>
+                              <span className="text-[10px] font-medium text-muted-foreground shrink-0">
+                                {descPct}%
+                              </span>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -1031,6 +1413,12 @@ export function LibraryExplorer({
                           onDelete={deleteNote}
                           activeId={activeDragId}
                           overId={overId}
+                            completedAt={completedMap[note.id]?.completedAt}
+                            onToggleComplete={toggleNoteCompleted}
+                            customIconKey={savedIcons[note.id]}
+                            customColorKey={savedColors[note.id]}
+                            onChangeIcon={setIconPickerNote}
+                            onQuickPreview={setPreviewNote}
                         />
                       ))}
                     </div>
@@ -1234,6 +1622,76 @@ export function LibraryExplorer({
               className="rounded-lg text-xs font-medium"
             >
               Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <FolderIconPickerDialog
+        open={!!iconPickerNote}
+        onOpenChange={(open) => {
+          if (!open) setIconPickerNote(null);
+        }}
+        itemName={iconPickerNote?.title || 'Folder'}
+        currentIconKey={iconPickerNote ? savedIcons[iconPickerNote.id] : null}
+        currentColorKey={iconPickerNote ? savedColors[iconPickerNote.id] : null}
+        onSave={(iconKey, colorKey) => {
+          if (user && iconPickerNote) {
+            setSavedIcons(saveFolderIconKey(user.uid, iconPickerNote.id, iconKey));
+            setSavedColors(saveFolderColorKey(user.uid, iconPickerNote.id, colorKey ?? null));
+          }
+        }}
+      />
+
+      {/* Quick Preview Dialog for Notes */}
+      <Dialog open={!!previewNote} onOpenChange={(open) => !open && setPreviewNote(null)}>
+        <DialogContent className="sm:max-w-[560px] rounded-2xl border-border bg-card">
+          <DialogHeader className="text-left space-y-1">
+            <DialogTitle className="text-base font-semibold flex items-center gap-2">
+              {previewNote?.type === 'code' ? (
+                <Code2 className="h-4 w-4 text-blue-500" />
+              ) : (
+                <FileText className="h-4 w-4 text-primary" />
+              )}
+              <span className="truncate">{previewNote?.title}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              {previewNote?.type === 'code' ? `Code Note${previewNote.language ? ` · ${previewNote.language}` : ''}` : 'Text Document'}
+              {previewNote?.content
+                ? ` · ${previewNote.content.trim().split(/\s+/).filter(Boolean).length} words`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[55vh] overflow-y-auto rounded-xl border border-border/70 bg-muted/30 p-3.5 text-xs">
+            {previewNote?.content ? (
+              previewNote.type === 'code' ? (
+                <pre className="font-mono whitespace-pre-wrap text-foreground/90">{previewNote.content}</pre>
+              ) : (
+                <div
+                  className="prose prose-sm dark:prose-invert max-w-none"
+                  dangerouslySetInnerHTML={{ __html: previewNote.content }}
+                />
+              )
+            ) : (
+              <p className="text-muted-foreground italic">This note has no content yet.</p>
+            )}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setPreviewNote(null)} className="text-xs">
+              Close
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                if (previewNote) {
+                  onOpenNote(previewNote.id);
+                  setPreviewNote(null);
+                }
+              }}
+              className="text-xs gap-1.5"
+            >
+              <span>Open in Editor</span>
+              <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </DialogFooter>
         </DialogContent>
