@@ -155,7 +155,23 @@ export function DsaMotivationTracker() {
     }, () => {
       // Ignore transient Firestore watch-stream errors
     });
+
+    const handleDsaLogUpdated = () => {
+      try {
+        const raw = localStorage.getItem(logKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          setProblems(parsed);
+          if (firestore) {
+            setDoc(doc(firestore, 'users', user.uid, 'studyStats', user.uid), { dsaLog: parsed }, { merge: true }).catch(() => {});
+          }
+        }
+      } catch {}
+    };
+    window.addEventListener('codenote:dsa-log-updated', handleDsaLogUpdated);
+
     return () => {
+      window.removeEventListener('codenote:dsa-log-updated', handleDsaLogUpdated);
       try {
         unsub();
       } catch {
@@ -236,15 +252,55 @@ export function DsaMotivationTracker() {
     return map;
   }, [todos]);
 
+  // Merge manual/Firestore DSA log + Practice Logs checkboxes from LibraryExplorer
+  const mergedProblems = useMemo(() => {
+    const combined: SolvedProblem[] = [...problems];
+    const seen = new Set(problems.map((p) => `${p.date}::${p.name.toLowerCase()}`));
+
+    if (user && typeof window !== 'undefined') {
+      try {
+        const rawPractice = localStorage.getItem(`codenote_practice_state_${user.uid}`);
+        if (rawPractice) {
+          const state = JSON.parse(rawPractice);
+          const history: Array<{ id: string; noteId?: string; title: string; topicName?: string; date: string; time?: string; timestamp?: number }> =
+            Array.isArray(state?.history) ? state.history : [];
+          for (const entry of history) {
+            const label = entry.topicName
+              ? `${entry.title} (${entry.topicName}${entry.time ? ` · ${entry.time}` : ''})`
+              : entry.title;
+            const keyExact = `${entry.date}::${label.toLowerCase()}`;
+            const keyTitle = `${entry.date}::${entry.title.toLowerCase()}`;
+            if (seen.has(keyExact) || seen.has(keyTitle)) continue;
+            // Also avoid duplicating if manual/auto log starts with the same title on the same day
+            const prefixMatch = combined.some(
+              (p) => p.date === entry.date && p.name.toLowerCase().startsWith(entry.title.toLowerCase())
+            );
+            if (prefixMatch) continue;
+            seen.add(keyExact);
+            combined.push({
+              id: entry.id || `prac_${entry.noteId || entry.title}_${entry.date}`,
+              name: label,
+              difficulty: 'Medium',
+              date: entry.date,
+              createdAt: entry.timestamp || Date.now(),
+            });
+          }
+        }
+      } catch {}
+    }
+
+    return combined;
+  }, [problems, user]);
+
   const problemsByDate = useMemo(() => {
     const map = new Map<string, SolvedProblem[]>();
-    for (const p of problems) {
+    for (const p of mergedProblems) {
       const list = map.get(p.date) || [];
       list.push(p);
       map.set(p.date, list);
     }
     return map;
-  }, [problems]);
+  }, [mergedProblems]);
 
   const getCountForDate = (dateStr: string) => {
     return (problemsByDate.get(dateStr)?.length || 0) + (completedTodosByDate.get(dateStr)?.length || 0);
@@ -253,7 +309,7 @@ export function DsaMotivationTracker() {
   const todayStr = formatDateYMD(new Date());
   const todayCount = getCountForDate(todayStr);
   const totalCompletedTodos = Array.from(completedTodosByDate.values()).reduce((acc, l) => acc + l.length, 0);
-  const totalSolved = problems.length + totalCompletedTodos;
+  const totalSolved = mergedProblems.length + totalCompletedTodos;
   const rank = getRank(totalSolved);
 
   // Calculate consecutive-day streak directly from calendar data
@@ -336,17 +392,17 @@ export function DsaMotivationTracker() {
     const lastMonthDate = new Date(anchor.getFullYear(), anchor.getMonth() - 1, 1);
     const lastMonthPrefix = `${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}`;
 
-    const thisWeek = problems.filter((p) => p.date >= thisWeekStartStr && p.date <= thisWeekEndStr);
-    const lastWeek = problems.filter((p) => p.date >= lastWeekStartStr && p.date <= lastWeekEndStr);
-    const thisMonth = problems.filter((p) => p.date.startsWith(thisMonthPrefix));
-    const lastMonth = problems.filter((p) => p.date.startsWith(lastMonthPrefix));
+    const thisWeek = mergedProblems.filter((p) => p.date >= thisWeekStartStr && p.date <= thisWeekEndStr);
+    const lastWeek = mergedProblems.filter((p) => p.date >= lastWeekStartStr && p.date <= lastWeekEndStr);
+    const thisMonth = mergedProblems.filter((p) => p.date.startsWith(thisMonthPrefix));
+    const lastMonth = mergedProblems.filter((p) => p.date.startsWith(lastMonthPrefix));
 
     const fmtShort = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     const weekLabel = `${fmtShort(thisWeekStart)} – ${fmtShort(thisWeekEnd)}`;
     const monthLabel = anchor.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 
     return { thisWeek, lastWeek, thisMonth, lastMonth, weekLabel, monthLabel };
-  }, [problems, selectedDate]);
+  }, [mergedProblems, selectedDate]);
 
   // Target progress calculation (resets every Monday for weekly, 1st of month for monthly)
   const periodSolvedCount = target.period === 'weekly'

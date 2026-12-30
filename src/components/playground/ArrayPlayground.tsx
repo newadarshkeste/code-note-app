@@ -149,16 +149,6 @@ function RecursionTreeBranch({
           ))}
         </div>
       )}
-      {/* DSA Building-Block Snippets Drawer */}
-      <DsaSnippetsDrawer
-        open={isSnippetsOpen}
-        onOpenChange={setIsSnippetsOpen}
-        onInsertSnippet={(snippetCode) => {
-          setMode('code-visualizer');
-          const updated = javaSource + '\n\n// Inserted Snippet:\n' + snippetCode;
-          handleJavaSourceChange(updated);
-        }}
-      />
     </div>
   );
 }
@@ -745,23 +735,23 @@ export function ArrayPlayground() {
   );
 
   return (
-    <div className="h-full w-full flex flex-col bg-background/50 select-none overflow-hidden">
+    <div className="h-full w-full flex flex-col bg-background/50 dark:bg-[#0B1220] select-none overflow-hidden">
       {/* Top Configuration & Playback Header */}
-      <header className="flex-shrink-0 px-4 py-3 border-b border-border/70 bg-card/60 backdrop-blur-xs flex flex-wrap items-center justify-between gap-3">
+      <header className="flex-shrink-0 px-3 sm:px-4 py-2.5 border-b border-border/70 dark:border-[#23344C] bg-card/70 dark:bg-[#0D1727] backdrop-blur-xs flex flex-wrap items-center justify-between gap-2.5">
         {/* Left: Mode Switcher & Templates */}
         <div className="flex items-center flex-wrap gap-2">
-          <div className="flex items-center bg-muted/60 p-0.5 rounded-lg border border-border/70 shrink-0">
+          <div className="flex items-center bg-muted/60 dark:bg-[#111C2E] p-0.5 rounded-lg border border-border/70 dark:border-[#26364C] shrink-0">
             <button
               type="button"
               onClick={() => setMode('code-visualizer')}
               className={cn(
                 'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap',
                 mode === 'code-visualizer'
-                  ? 'bg-background text-foreground shadow-2xs font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'bg-background dark:bg-[#1B2A42] text-foreground shadow-[0_0_12px_rgba(59,130,246,0.18)] border border-primary/40 font-semibold'
+                  : 'text-muted-foreground dark:text-[#93A4BA] hover:text-foreground border border-transparent'
               )}
             >
-              <FileCode className="h-3.5 w-3.5 text-primary shrink-0" />
+              <FileCode className="h-3.5 w-3.5 text-primary dark:text-[#60A5FA] shrink-0" />
               <span>Java Visualizer</span>
             </button>
             <button
@@ -770,11 +760,11 @@ export function ArrayPlayground() {
               className={cn(
                 'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap',
                 mode === 'guided'
-                  ? 'bg-background text-foreground shadow-2xs font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'bg-background dark:bg-[#1B2A42] text-foreground shadow-[0_0_12px_rgba(59,130,246,0.18)] border border-primary/40 font-semibold'
+                  : 'text-muted-foreground dark:text-[#93A4BA] hover:text-foreground border border-transparent'
               )}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-primary shrink-0" />
+              <SlidersHorizontal className="h-3.5 w-3.5 text-primary dark:text-[#60A5FA] shrink-0" />
               <span>Guided</span>
             </button>
             <button
@@ -783,11 +773,11 @@ export function ArrayPlayground() {
               className={cn(
                 'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all whitespace-nowrap',
                 mode === 'builder'
-                  ? 'bg-background text-foreground shadow-2xs font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'bg-background dark:bg-[#1B2A42] text-foreground shadow-[0_0_12px_rgba(59,130,246,0.18)] border border-primary/40 font-semibold'
+                  : 'text-muted-foreground dark:text-[#93A4BA] hover:text-foreground border border-transparent'
               )}
             >
-              <Wand2 className="h-3.5 w-3.5 text-primary shrink-0" />
+              <Wand2 className="h-3.5 w-3.5 text-primary dark:text-[#60A5FA] shrink-0" />
               <span>Visual Builder</span>
             </button>
           </div>
@@ -1029,7 +1019,20 @@ export function ArrayPlayground() {
             )}
 
             {/* Visual Array Stage */}
-            <div className="p-5 sm:p-6 rounded-2xl border border-border/80 bg-card/70 shadow-xs flex flex-col justify-between gap-5 shrink-0">
+            <div className="p-4 sm:p-5 rounded-2xl border border-border/80 dark:border-[#23344C] bg-card/70 dark:bg-[#111C2E] shadow-xs flex flex-col justify-between gap-4 shrink-0">
+              {/* Stage Header with LIVE Step Indicator */}
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-border/50 dark:border-[#23344C]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground dark:text-[#93A4BA]">
+                  Execution Visualizer
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>
+                    LIVE · Step {(mode === 'guided' ? guidedSteps.length : javaExecution?.events?.length || 0) > 0 ? currentStepIndex + 1 : 0} / {mode === 'guided' ? guidedSteps.length : javaExecution?.events?.length || 0}
+                  </span>
+                </span>
+              </div>
+
               {/* Array Blocks OR General Call Stack / Program State */}
               {displayArray.length > 0 ? (
                 <div className="flex items-end justify-center gap-2.5 sm:gap-3.5 overflow-x-auto py-2 px-1 flex-1">
