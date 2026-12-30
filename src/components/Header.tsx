@@ -22,7 +22,9 @@ import {
   Folder,
   FileText,
   Code2,
+  TerminalSquare,
 } from 'lucide-react';
+import { QuickCodeScratchpadModal } from './QuickCodeScratchpadModal';
 import { getAllLocalNotes } from '@/lib/indexedDb';
 import { getFolderIconOption, loadSavedFolderIcons } from '@/lib/folderIcons';
 import { recordTopicVisit, PREFS_UPDATED_EVENT } from '@/lib/workspacePrefs';
@@ -73,8 +75,9 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
   const [profileModalOpen, setProfileModalOpen] = React.useState(false);
   const [profileModalTab, setProfileModalTab] = React.useState<'profile' | 'community' | 'share'>('profile');
 
-  // Global Search (Ctrl/Cmd + K)
+  // Global Search (Ctrl/Cmd + K) & Quick Scratchpad (Ctrl/Cmd + Shift + E)
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
+  const [isScratchpadOpen, setIsScratchpadOpen] = React.useState(false);
   const [globalQuery, setGlobalQuery] = React.useState('');
   const [cachedNotes, setCachedNotes] = React.useState<Note[]>([]);
   const [savedIcons, setSavedIcons] = React.useState<Record<string, string>>({});
@@ -85,6 +88,9 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        setIsScratchpadOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -309,6 +315,25 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
             </TooltipContent>
           </Tooltip>
 
+          {/* Quick Code Scratchpad trigger (Ctrl+Shift+E) */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsScratchpadOpen(true)}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                aria-label="Quick Code Scratchpad"
+              >
+                <TerminalSquare className="h-3.5 w-3.5 text-cyan-400" />
+                <span className="hidden sm:inline">Scratchpad</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              <span>Quick Code Scratchpad (Ctrl+Shift+E)</span>
+            </TooltipContent>
+          </Tooltip>
+
           {/* Free AI Browser Quick Launcher */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -442,6 +467,11 @@ export function Header({ isSidebarOpen, toggleSidebar }: HeaderProps) {
         open={profileModalOpen}
         onOpenChange={setProfileModalOpen}
         defaultTab={profileModalTab}
+      />
+
+      <QuickCodeScratchpadModal
+        open={isScratchpadOpen}
+        onOpenChange={setIsScratchpadOpen}
       />
 
       {/* Global Search Dialog (Ctrl/Cmd + K) */}
